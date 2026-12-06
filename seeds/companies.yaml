@@ -1,0 +1,16 @@
+# Tracked companies. profile: single_step | integrated.
+# main_link_code: for single_step producers, the chain link whose energy they represent.
+# Names, profiles and fiscal year ends are to be confirmed against Codal.
+companies:
+  - {ticker: فخوز, name_fa: فولاد خوزستان, profile: integrated, fiscal_year_end_month: 12, tracked: true,
+     note: "تأیید شده با کدال (CompanyName، yearEndToDate=12/29)؛ یکپارچه: گندله، آهن اسفنجی، اسلب و بلوم/بیلت"}
+  - {ticker: فولاد, name_fa: فولاد مبارکه, profile: integrated, fiscal_year_end_month: 12, tracked: true}
+  - {ticker: ذوب, name_fa: ذوب آهن اصفهان, profile: integrated, fiscal_year_end_month: 12, tracked: true}
+  - {ticker: هرمز, name_fa: فولاد هرمزگان, profile: integrated, fiscal_year_end_month: 12, tracked: true}
+  - {ticker: کاوه, name_fa: فولاد کاوه جنوب کیش, profile: integrated, fiscal_year_end_month: 12, tracked: true}
+  - {ticker: فخاس, name_fa: فولاد خراسان, profile: integrated, fiscal_year_end_month: 12, tracked: true}
+  - {ticker: کگل, name_fa: گل گهر, profile: integrated, fiscal_year_end_month: 12, tracked: true}
+  - {ticker: کچاد, name_fa: چادرملو, profile: integrated, fiscal_year_end_month: 12, tracked: true}
+  - {ticker: کنور, name_fa: توسعه معدنی و صنعتی صبانور, profile: integrated, fiscal_year_end_month: 12, tracked: true}
+defaults:
+  note: "نام، نوع پروفایل و پایان سال مالی باید با کدال تطبیق داده شود"

@@ -1,0 +1,16 @@
+# Official price bands: product price as a percentage of ref_product price.
+# from/to are Jalali months "YYYY/MM"; to: null means still in force.
+# Source: published notices; all values need confirmation.
+ratios:
+  - {product: billet, ref_product: rebar, min_pct: null, max_pct: 88.2, from: "1404/07", to: null}
+  - {product: dri, ref_product: rebar, min_pct: null, max_pct: 52.7, from: "1404/07", to: null}
+  - {product: pellet, ref_product: rebar, min_pct: null, max_pct: 22.3, from: "1404/07", to: "1405/04",
+     note: "منبع: اطلاعیه‌های منتشرشده؛ نیاز به تأیید. از 1405/05 با نسبت به شمش جایگزین شد."}
+  - {product: concentrate, ref_product: rebar, min_pct: null, max_pct: 16.7, from: "1404/07", to: "1405/04",
+     note: "منبع: اطلاعیه‌های منتشرشده؛ نیاز به تأیید. از 1405/05 با نسبت به شمش جایگزین شد."}
+  - {product: concentrate, ref_product: billet, min_pct: null, max_pct: 17, from: "1405/05", to: null}
+  - {product: pellet, ref_product: billet, min_pct: null, max_pct: 23.5, from: "1405/05", to: null,
+     note: "منبع: اطلاعیه‌های منتشرشده؛ نیاز به تأیید. رقم گندله تأیید نشده است."}
+  - {product: rebar, ref_product: billet, min_pct: 111, max_pct: 120, from: "1405/06", to: null}
+defaults:
+  note: "منبع: اطلاعیه‌های منتشرشده؛ نیاز به تأیید"

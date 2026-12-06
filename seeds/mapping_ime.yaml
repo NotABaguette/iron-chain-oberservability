@@ -1,0 +1,130 @@
+# IME physical-market trades -> chain products.
+# Category = "MainCat-Cat-SubCat" as IME reports it (enumerated with GetCatGroups /
+# GetSubCatGroups, Dec 2026). Steel = 1-1-*, iron ore = 1-49-*, sponge iron = 1-97-*
+# (4-96-447 exists in the lookup but has returned no trades).
+#
+# Order of evaluation (priority, high first):
+#   100  benchmark rules: a category plus a name pattern selecting the comparable grade
+#    50  category catch-alls: everything else in the category, is_benchmark false
+#    10  name fallbacks inside 1-1-* for baskets (سبد) and sub-categories with no rule
+# Patterns run on normalize_fa(name), case-insensitive; "(?!.*X)" excludes names with X.
+# Benchmark choices come from 24 months of trades (1403/09-1405/09): the grade/size that
+# carries most volume and is quoted continuously. Short-length (طول کوتاه) and alloy
+# (آلیاژ) lots are never benchmark: they trade at discounts/premiums.
+source: ime
+rules:
+  # --- iron ore --------------------------------------------------------------
+  - {category: "1-49-198", product: ore, is_benchmark: true, priority: 100,
+     note: "Graded ore (سنگ آهن دانه بندی), matches the product spec; ~3.6 Mt/24 mo"}
+  - {category: "1-49-489", product: ore, priority: 50,
+     note: "Lump ore (کلوخه): larger volume but ~20% cheaper per ton than graded ore; kept out of the benchmark"}
+  - {category: "1-49-477", product: concentrate, is_benchmark: true, priority: 100,
+     note: "Iron ore concentrate; single grade name in the category"}
+  - {category: "1-49-464", product: pellet, is_benchmark: true, priority: 100,
+     note: "Iron ore pellet; single grade name in the category"}
+
+  # --- sponge iron -------------------------------------------------------------
+  - {category: "1-97-452", product: dri, is_benchmark: true, priority: 100,
+     note: "Sponge iron (DRI); single name in the category"}
+  - {category: "1-97-2706", product: hbi, is_benchmark: true, priority: 100,
+     note: "Briquetted sponge iron (HBI)"}
+  - {category: "4-96-447", product: dri, priority: 50,
+     note: "Mining-group DRI listing; no trades seen 1386-1405"}
+
+  # --- semi-finished -------------------------------------------------------------
+  - {category: "1-1-1", pattern: '^(?!.*طول کوتاه).*150\s*[*×x]\s*150.*5\s*SP', product: billet,
+     is_benchmark: true, priority: 100,
+     note: "Bloom 150x150 5SP, full length: ~55% of bloom/billet tonnage, plain carbon, the product spec. 3SP trades ~5% lower, so it is not blended in"}
+  - {category: "1-1-1", product: billet, priority: 50,
+     note: "Other blooms/billets: other sizes, 3SP/4SP, RST34, C-grades, rebar steels, short lengths"}
+  - {category: "1-1-150", product: billet, priority: 50, note: "Steel ingot (شمش فولادی)"}
+  - {category: "1-1-2681", product: billet, priority: 50, note: "Alloy bloom/billet; never benchmark"}
+  - {category: "1-1-152", pattern: '^(?!.*طول کوتاه).*تختال C', product: slab, is_benchmark: true,
+     priority: 100,
+     note: "Slab grade C: ~88% of slab tonnage; SM grade is occasional"}
+  - {category: "1-1-152", product: slab, priority: 50, note: "Other slab grades"}
+
+  # --- long products ---------------------------------------------------------------
+  - {category: "1-1-6", pattern: '^(?!.*(طول کوتاه|آلیاژ|کلاف)).*A3', product: rebar,
+     is_benchmark: true, priority: 100,
+     note: "Medium rebar (14-20 mm) grade A3, full length, non-alloy: «میلگرد 14تا20-A3» alone is ~2/3 of the sub-category"}
+  - {category: "1-1-8", pattern: '^(?!.*(طول کوتاه|آلیاژ|تیر|نبشی|ناودانی|کلاف))سبد میلگرد.*A3',
+     product: rebar, is_benchmark: true, priority: 100,
+     note: "Before 1401 most A3 rebar traded as A3 rebar baskets here (e.g. 14-25/14-28 A3, ~8 Mt 1387-1401); the sub-category is idle since 1401. Wider size mix than 14-20, so a small level break at the 1400/1401 hand-over is possible"}
+  - {category: "1-1-6", product: rebar, priority: 50,
+     note: "Medium rebar without grade, A2/A1, coils, alloy and short lengths"}
+  - {category: "1-1-7", product: rebar, priority: 50, note: "Heavy rebar 22-32"}
+  - {category: "1-1-21", product: rebar, priority: 50, note: "Light rebar 8-12"}
+  - {category: "1-1-64", product: rebar, priority: 50, note: "Industrial/plain round bar"}
+  - {category: "1-1-2682", product: rebar, priority: 50, note: "Alloy (SBQ) bar; never benchmark"}
+  - {category: "1-1-478", product: rebar, priority: 50, note: "Mixed alloy rebar basket"}
+  - {category: "1-1-2", pattern: '^(?!.*(طول کوتاه|بال پهن|نیمه سبک))', product: beam,
+     is_benchmark: true, priority: 100,
+     note: "Medium IPE beams 14-18, full length, standard flange: the bulk of beam trading"}
+  - {category: "1-1-2", product: beam, priority: 50, note: "Short lengths, wide-flange, semi-light"}
+  - {category: "1-1-3", product: beam, priority: 50, note: "Semi-heavy beams 20-22"}
+  - {category: "1-1-4", product: beam, priority: 50, note: "Heavy beams 24-30"}
+  - {category: "1-1-168", product: beam, priority: 50, note: "Light beams 10-12"}
+  - {category: "1-1-2546", product: beam, priority: 50, note: "Industrial / tapered-flange beams"}
+  - {category: "1-1-78", pattern: '^(?!.*طول کوتاه)', product: sections, is_benchmark: true,
+     priority: 100, note: "Channels (ناودانی), full length"}
+  - {category: "1-1-78", product: sections, priority: 50, note: "Short-length channels"}
+  - {category: "1-1-99", pattern: '^(?!.*طول کوتاه)', product: sections, is_benchmark: true,
+     priority: 100, note: "Angles (نبشی), full length"}
+  - {category: "1-1-99", product: sections, priority: 50, note: "Short-length angles"}
+  - {category: "1-1-147", pattern: '^(?!.*(طول کوتاه|SAE|SWRH|A1|آلیاژ)).*(5\.5|6\.5)',
+     product: wire_rod, is_benchmark: true, priority: 100,
+     note: "Wire rod coil 5.5/6.5 mm in plain construction grades (3sp, RST34, ungraded); SAE/SWRH drawing grades excluded"}
+  - {category: "1-1-147", product: wire_rod, priority: 50, note: "Other wire rod sizes/grades"}
+  - {category: "1-1-24", product: scrap, is_benchmark: true, priority: 100, note: "Steel scrap"}
+
+  # --- flat products -----------------------------------------------------------------
+  - {category: "1-1-9", pattern: '^(?!.*طول کوتاه)', product: hrc, is_benchmark: true, priority: 100,
+     note: "Standard HRC sub-category (ورق گرم / HR / B / C grades); automotive, re-roller and HB/HC lots have their own sub-categories"}
+  - {category: "1-1-9", product: hrc, priority: 50, note: "Short/odd HRC lots"}
+  - {category: "1-1-148", product: hrc, priority: 50, note: "HRC basket"}
+  - {category: "1-1-1503", product: hrc, priority: 50, note: "HRC HB"}
+  - {category: "1-1-1504", product: hrc, priority: 50, note: "HRC HC"}
+  - {category: "1-1-2520", product: hrc, priority: 50, note: "Automotive HRC"}
+  - {category: "1-1-2580", product: hrc, priority: 50, note: "HRC for re-rollers (large lots)"}
+  - {category: "1-1-10", product: crc, is_benchmark: true, priority: 100, note: "Standard CRC"}
+  - {category: "1-1-2512", product: crc, priority: 50, note: "CRC for appliances"}
+  - {category: "1-1-2513", product: crc, priority: 50, note: "Automotive CRC"}
+  - {category: "1-1-17", product: galvanized, is_benchmark: true, priority: 100,
+     note: "Standard galvanized sheet"}
+  - {category: "1-1-2521", product: galvanized, priority: 50, note: "Automotive galvanized"}
+  - {category: "1-1-2522", product: galvanized, priority: 50, note: "Appliance galvanized"}
+  - {category: "1-1-2517", product: galvanized, priority: 50, note: "Pre-painted (coated) sheet"}
+  - {category: "1-1-22", product: galvanized, priority: 50, note: "Tinplate (coated sheet)"}
+
+  # --- pipe ---------------------------------------------------------------------------
+  - {category: "1-1-466", pattern: '^(?!.*طول کوتاه)', product: pipe, is_benchmark: true,
+     priority: 100, note: "Steel pipe"}
+  - {category: "1-1-466", product: pipe, priority: 50, note: "Short-length pipe"}
+  - {category: "1-1-467", product: pipe, priority: 50, note: "Hollow sections (پروفیل), welded from strip"}
+
+  # --- name fallbacks within steel (baskets and sub-categories without a rule) ---------
+  # Mixed baskets (e.g. rebar + beam + channel) match none of these and stay unmapped.
+  - {category: "1-1-*", pattern: '^سبد (میلگرد)(?!.*(تیر ?آهن|نبشی|ناودانی))', product: rebar,
+     priority: 10, note: "Rebar-only basket"}
+  - {category: "1-1-*", pattern: '^سبد (تیر ?آهن)(?!.*(میلگرد|نبشی|ناودانی))', product: beam,
+     priority: 10, note: "Beam-only basket"}
+  - {category: "1-1-*", pattern: '^سبد (نبشی|ناودانی)(?!.*(میلگرد|تیر ?آهن))', product: sections,
+     priority: 10, note: "Angle/channel basket"}
+  - {category: "1-1-*", pattern: '^سبد ورق گرم', product: hrc, priority: 10, note: "HRC basket"}
+  - {category: "1-1-*", pattern: '^(?!سبد).*میلگرد', product: rebar, priority: 9,
+     note: "Rebar named outside a rebar sub-category (old data)"}
+  - {category: "1-1-*", pattern: '^(?!سبد).*تیر ?آهن', product: beam, priority: 9,
+     note: "Beam named outside a beam sub-category"}
+  - {category: "1-1-*", pattern: '^(?!سبد).*(نبشی|ناودانی)', product: sections, priority: 9,
+     note: "Angle/channel named elsewhere"}
+  - {category: "1-1-*", pattern: '^(?!سبد).*ورق گرم', product: hrc, priority: 9, note: "HRC named elsewhere"}
+  - {category: "1-1-*", pattern: '^(?!سبد).*ورق سرد', product: crc, priority: 9, note: "CRC named elsewhere"}
+  - {category: "1-1-*", pattern: '^(?!سبد).*(گالوانیزه|ورق رنگی|قلع اندود)', product: galvanized,
+     priority: 9, note: "Coated sheet named elsewhere"}
+  - {category: "1-1-*", pattern: '^(?!سبد).*(بلوم|بیلت|شمش)', product: billet, priority: 9,
+     note: "Semis named elsewhere"}
+  - {category: "1-1-*", pattern: '^(?!سبد).*(تختال|اسلب)', product: slab, priority: 9,
+     note: "Slab named elsewhere"}
+  - {category: "1-1-*", pattern: '^(?!سبد).*لوله', product: pipe, priority: 9, note: "Pipe named elsewhere"}
+  - {category: "1-1-*", pattern: '^(?!سبد).*قراضه', product: scrap, priority: 9, note: "Scrap named elsewhere"}

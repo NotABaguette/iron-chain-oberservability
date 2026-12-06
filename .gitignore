@@ -1,0 +1,20 @@
+# Runtime data: the database snapshot and raw store ARE committed (handoff);
+# secrets, logs, locks and SQLite side files are not.
+data/secret.key
+data/logs/
+data/*.lock
+data/*.pid
+data/*.db-wal
+data/*.db-shm
+data/*.db-journal
+# Local backups (copies of data/; keep them outside the repository)
+backups/
+# Local configuration (may hold the session secret / database password)
+.env
+.venv/
+node_modules/
+__pycache__/
+*.pyc
+.pytest_cache/
+# wheels/ is NOT ignored: it is the offline install cache for servers without PyPI access.
+# frontend/dist/ is NOT ignored: the built frontend ships with the folder.

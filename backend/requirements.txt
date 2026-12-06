@@ -1,0 +1,16 @@
+# Direct dependencies (pinned). The full, transitive lock is requirements.lock.txt
+# (regenerate with: .venv/Scripts/python -m pip freeze --exclude pip > requirements.lock.txt).
+# tzdata: Windows has no system time-zone database; the scheduler needs Asia/Tehran.
+alembic==1.20.1
+fastapi==0.165.2
+httpx==0.29.0
+itsdangerous==2.2.0
+openpyxl==3.1.5
+pandas==3.1.2
+persiantools==6.3.0
+pytest==9.2.0
+python-multipart==0.0.34
+PyYAML==6.0.4
+SQLAlchemy==2.1.10
+tzdata==2026.6
+uvicorn==0.55.0

@@ -1,0 +1,230 @@
+"""Command line: ``python -m orechain <command>`` (run from ``backend/``).
+
+Implemented here: ``db init``, ``db seed [--force]``, ``user add``, ``user list``.
+
+Delegated commands import their module lazily, so the CLI works before those
+modules exist. Each target is a function ``run(args: argparse.Namespace) -> int | None``
+(return a non-zero int to signal failure):
+
+    collect fx [--full]                                -> orechain.collectors.fx_tgju:run
+        args.full: bool
+    collect ime --from J --to J [--cats 1,49,97] [--force]
+                                                       -> orechain.collectors.ime:run
+        args.date_from, args.date_to: Jalali day strings "1405/08/01" (Latin digits)
+        args.cats: list[str] | None, args.force: bool (re-fetch windows already ok)
+    collect codal [--ticker T] [--max-pages N] [--since YM]
+                                                       -> orechain.collectors.codal_search:run
+        args.ticker: str | None, args.max_pages: int | None, args.since: "1404/01" | None
+    parse codal [--ticker T] [--reparse]               -> orechain.parsers.codal:run
+        args.ticker: str | None, args.reparse: bool
+    map [--source ime|codal]                           -> orechain.mapping.apply:run
+        args.source: "ime" | "codal" | None (None = all)
+    scheduler [--once] [--job NAME] [--status]         -> orechain.scheduler:run
+        args.once: bool, args.job: "fx" | "ime" | "codal" | "map" | None, args.status: bool
+    serve [--host H] [--port P] [--reload]             -> orechain.api.app:run
+        args.host, args.port: default from settings; args.reload: bool
+"""
+from __future__ import annotations
+
+import argparse
+import getpass
+import importlib
+import sys
+from collections.abc import Callable
+from datetime import UTC, datetime
+
+from orechain.core.textnorm import to_latin_digits
+
+
+def _utf8_console() -> None:
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8")
+        except (AttributeError, ValueError):
+            pass
+
+
+# --- delegated commands ----------------------------------------------------
+
+def delegate(module: str, func: str = "run") -> Callable[[argparse.Namespace], int | None]:
+    def handler(args: argparse.Namespace) -> int | None:
+        try:
+            mod = importlib.import_module(module)
+        except ModuleNotFoundError as exc:
+            # Only treat it as "not written yet" if the target module itself is missing.
+            if exc.name and (module == exc.name or module.startswith(exc.name + ".")):
+                print(f"not implemented yet: {module}:{func}", file=sys.stderr)
+                return 2
+            raise
+        target = getattr(mod, func, None)
+        if target is None:
+            print(f"not implemented yet: {module}:{func}", file=sys.stderr)
+            return 2
+        return target(args)
+    return handler
+
+
+# --- db --------------------------------------------------------------------
+
+def alembic_config():
+    from alembic.config import Config
+
+    from orechain.core.config import BACKEND_DIR, get_settings
+    cfg = Config(str(BACKEND_DIR / "alembic.ini"))
+    cfg.set_main_option("script_location", str(BACKEND_DIR / "alembic"))
+    cfg.attributes["database_url"] = get_settings().database_url
+    return cfg
+
+
+def cmd_db_init(args: argparse.Namespace) -> int:
+    from alembic import command
+    command.upgrade(alembic_config(), "head")
+    print("database at head")
+    return 0
+
+
+def cmd_db_seed(args: argparse.Namespace) -> int:
+    from pathlib import Path
+
+    from orechain.core.db import session_scope
+    from orechain.seeding import load_seeds
+    with session_scope() as s:
+        stats = load_seeds(s, Path(args.seeds_dir) if args.seeds_dir else None, force=args.force)
+    for table, counts in stats.items():
+        print(f"{table}: " + ", ".join(f"{k}={v}" for k, v in sorted(counts.items())))
+    return 0
+
+
+# --- users -----------------------------------------------------------------
+
+def cmd_user_add(args: argparse.Namespace) -> int:
+    from sqlalchemy import select
+
+    from orechain.core.db import session_scope
+    from orechain.core.security import hash_password
+    from orechain.models import AuditLog, User
+
+    password = getpass.getpass("Password: ")
+    if not password or password != getpass.getpass("Repeat password: "):
+        print("passwords empty or do not match", file=sys.stderr)
+        return 1
+    with session_scope() as s:
+        if s.scalar(select(User).where(User.username == args.username)):
+            print(f"user exists: {args.username}", file=sys.stderr)
+            return 1
+        s.add(User(username=args.username, password_hash=hash_password(password),
+                   role=args.role, active=True))
+        s.add(AuditLog(username="cli", action="user.add",
+                       detail=f"{args.username} role={args.role}", at=datetime.now(UTC)))
+    print(f"added {args.username} ({args.role})")
+    return 0
+
+
+def cmd_user_list(args: argparse.Namespace) -> int:
+    from sqlalchemy import select
+
+    from orechain.core.db import session_scope
+    from orechain.models import User
+    with session_scope() as s:
+        for u in s.scalars(select(User).order_by(User.username)):
+            print(f"{u.username}\t{u.role}\t{'active' if u.active else 'inactive'}")
+    return 0
+
+
+# --- parser ----------------------------------------------------------------
+
+def _jalali_day(text: str) -> str:
+    from orechain.core.jalali import format_jdate
+    try:
+        return format_jdate(text)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(str(exc)) from None
+
+
+def _ym(text: str) -> str:
+    from orechain.core.jalali import format_ym, parse_ym
+    try:
+        return format_ym(*parse_ym(text))
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(str(exc)) from None
+
+
+def _cats(text: str) -> list[str]:
+    return [c.strip() for c in to_latin_digits(text).split(",") if c.strip()]
+
+
+def build_parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(prog="python -m orechain",
+                                description="Iron ore chain monitor")
+    sub = p.add_subparsers(dest="command", required=True, metavar="<command>")
+
+    db = sub.add_parser("db", help="database: init (migrate) / seed")
+    dbs = db.add_subparsers(dest="db_command", required=True)
+    dbs.add_parser("init", help="run migrations to head").set_defaults(func=cmd_db_init)
+    seed = dbs.add_parser("seed", help="load seeds/*.yaml (inserts missing rows only)")
+    seed.add_argument("--force", action="store_true", help="overwrite existing rows from YAML")
+    seed.add_argument("--seeds-dir", help="seed folder (default: <root>/seeds)")
+    seed.set_defaults(func=cmd_db_seed)
+
+    user = sub.add_parser("user", help="manage users")
+    us = user.add_subparsers(dest="user_command", required=True)
+    add = us.add_parser("add", help="add a user (password asked interactively)")
+    add.add_argument("username")
+    add.add_argument("--role", choices=["viewer", "editor"], default="viewer")
+    add.set_defaults(func=cmd_user_add)
+    us.add_parser("list", help="list users").set_defaults(func=cmd_user_list)
+
+    collect = sub.add_parser("collect", help="fetch data from a source")
+    cs = collect.add_subparsers(dest="collect_command", required=True)
+    fx = cs.add_parser("fx", help="free-market USD and NIMA from TGJU")
+    fx.add_argument("--full", action="store_true", help="fetch full history")
+    fx.set_defaults(func=delegate("orechain.collectors.fx_tgju"))
+    ime = cs.add_parser("ime", help="IME trades")
+    ime.add_argument("--from", dest="date_from", required=True, type=_jalali_day,
+                     help="Jalali start date, e.g. 1405/08/01")
+    ime.add_argument("--to", dest="date_to", required=True, type=_jalali_day,
+                     help="Jalali end date")
+    ime.add_argument("--cats", type=_cats, help="category IDs, comma separated")
+    ime.add_argument("--force", action="store_true",
+                     help="re-fetch windows that were already collected successfully")
+    ime.set_defaults(func=delegate("orechain.collectors.ime"))
+    codal = cs.add_parser("codal", help="Codal monthly-report search")
+    codal.add_argument("--ticker")
+    codal.add_argument("--max-pages", type=int)
+    codal.add_argument("--since", type=_ym, help="Jalali month, e.g. 1404/01")
+    codal.set_defaults(func=delegate("orechain.collectors.codal_search"))
+
+    parse = sub.add_parser("parse", help="parse fetched raw documents")
+    ps = parse.add_subparsers(dest="parse_command", required=True)
+    pc = ps.add_parser("codal", help="parse Codal monthly reports")
+    pc.add_argument("--ticker")
+    pc.add_argument("--reparse", action="store_true")
+    pc.set_defaults(func=delegate("orechain.parsers.codal"))
+
+    mp = sub.add_parser("map", help="apply mapping rules to source rows")
+    mp.add_argument("--source", choices=["ime", "codal"])
+    mp.set_defaults(func=delegate("orechain.mapping.apply"))
+
+    sch = sub.add_parser("scheduler", help="run the collection scheduler (long-running)")
+    sch.add_argument("--once", action="store_true", help="run every enabled job once and exit")
+    sch.add_argument("--job", choices=["fx", "ime", "codal", "map"],
+                     help="run only this job, once, and exit")
+    sch.add_argument("--status", action="store_true",
+                     help="print last run and next slot per job, run nothing")
+    sch.set_defaults(func=delegate("orechain.scheduler"))
+
+    from orechain.core.config import get_settings
+    st = get_settings()
+    serve = sub.add_parser("serve", help="run the web server")
+    serve.add_argument("--host", default=st.host)
+    serve.add_argument("--port", type=int, default=st.port)
+    serve.add_argument("--reload", action="store_true")
+    serve.set_defaults(func=delegate("orechain.api.app"))
+    return p
+
+
+def main(argv: list[str] | None = None) -> int:
+    _utf8_console()
+    args = build_parser().parse_args(argv)
+    result = args.func(args)
+    return int(result or 0)

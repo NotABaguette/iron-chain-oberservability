@@ -1,0 +1,12 @@
+# Energy tariffs, effective from the given Jalali month until the next row of the same carrier.
+# carrier: gas (rial per m³) | elec (rial per kWh).
+# Earlier periods must be entered by an editor.
+tariffs:
+  - {carrier: gas, from: "1405/01", rial_per_unit: 80800, note: "گاز صنعتی، فروردین تا خرداد 1405"}
+  - {carrier: gas, from: "1405/04", rial_per_unit: 90570}
+  - {carrier: gas, from: "1405/05", rial_per_unit: 119560}
+  - {carrier: gas, from: "1405/06", rial_per_unit: 131870}
+  - {carrier: elec, from: "1404/01", rial_per_unit: 9982,
+     note: "تأیید نشده — نرخ قرارداد تبدیل انرژی. دوره‌های قبل باید توسط ویرایشگر وارد شود."}
+defaults:
+  note: "نرخ‌های دوره‌های قبل باید توسط ویرایشگر وارد شود"

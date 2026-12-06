@@ -1,0 +1,18 @@
+# Mapping rules file shape. The seed loader reads every seeds/mapping_*.yaml.
+#
+# source: ime            # file default: ime | codal | bazaar (a rule may override it)
+# rules:
+#   - category: "1-1-*"  # optional. exact category, or prefix ending in *
+#     pattern: "شمش|بلوم" # optional. regex searched in normalize_fa(name), case-insensitive
+#     company: فخوز       # optional. ticker; the rule then applies only to that company
+#     product: billet     # required. product code
+#     market: domestic    # optional. domestic | export | other
+#     is_benchmark: true  # optional, default false
+#     priority: 100       # optional, default 0; higher is tried first
+#     note: "..."         # optional
+#
+# A rule is identified by (source, category, pattern, company, product, market):
+# `db seed` inserts rules not yet present and leaves existing ones alone
+# (with --force it updates is_benchmark, priority and note).
+source: ime
+rules: []

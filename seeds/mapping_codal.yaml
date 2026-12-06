@@ -1,0 +1,33 @@
+# Codal monthly-report rows → product codes (shape: see mapping_example.yaml).
+# category: PAS = production & sales rows, BRM = raw-material purchase rows;
+# a rule without category applies to both. Patterns are searched in the
+# normalised name (ي→ی, ك→ک, Latin digits, no half-space).
+# Per-company rules (company: ticker) take priority where a name is ambiguous.
+source: codal
+rules:
+  # --- Khuzestan Steel (فخوز) ---------------------------------------------
+  - {company: فخوز, category: PAS, pattern: "بلوم|بیلت", product: billet, priority: 100,
+     is_benchmark: true, note: "«بلوم ، بیلت» — the Codal billet benchmark"}
+  - {company: فخوز, category: PAS, pattern: "اسلب", product: slab, priority: 100}
+  - {company: فخوز, category: BRM, pattern: "^سنگ آهن$", product: concentrate, priority: 100,
+     note: "فخوز buys concentrate for its pellet plants; the row is labelled «سنگ آهن»"}
+
+  # --- generic, by name ----------------------------------------------------
+  - {pattern: "بیلت|بلوم|شمش", product: billet, priority: 50}
+  - {pattern: "اسلب", product: slab, priority: 50}
+  - {pattern: "اسفنجی|DRI", product: dri, priority: 50}
+  - {pattern: "بریکت|HBI", product: hbi, priority: 55}
+  - {pattern: "گندله", product: pellet, priority: 50}
+  - {pattern: "کنسانتره", product: concentrate, priority: 50}
+  - {pattern: "قراضه", product: scrap, priority: 50}
+  - {pattern: "میلگرد", product: rebar, priority: 50}
+  - {pattern: "تیرآهن|تیر آهن", product: beam, priority: 50}
+  - {pattern: "نبشی|ناودانی", product: sections, priority: 50}
+  - {pattern: "مفتول|کلاف مفتولی", product: wire_rod, priority: 50}
+  - {pattern: "گالوانیزه|قلع اندود|رنگی|پوشش", product: galvanized, priority: 50}
+  - {pattern: "سرد", product: crc, priority: 45}
+  - {pattern: "گرم|ورق|کلاف", product: hrc, priority: 40}
+  - {pattern: "لوله", product: pipe, priority: 50}
+  - {pattern: "دانه ?بندی|کلوخه", product: ore, priority: 50}
+  - {pattern: "سنگ آهن", product: ore, priority: 10,
+     note: "generic fallback; override per company where the row is really concentrate"}

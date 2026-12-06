@@ -1,0 +1,92 @@
+# Chain links: output product, inputs (tons of input per ton of output) and energy
+# norms per ton of output (gas_m3, elec_kwh). All values are starting defaults that an
+# editor must review; edits made in the app are never overwritten by `db seed` (unless --force).
+links:
+  - code: ore_to_concentrate
+    name_fa: تولید کنسانتره
+    output: concentrate
+    sort_order: 10
+    inputs: [{product: ore, tons_per_ton: 1.8}]
+    gas_m3: 0
+    elec_kwh: 85
+    note: "پیش‌فرض — نیاز به بازبینی"
+  - code: concentrate_to_pellet
+    name_fa: گندله‌سازی
+    output: pellet
+    sort_order: 20
+    inputs: [{product: concentrate, tons_per_ton: 1.02}]
+    gas_m3: 12
+    elec_kwh: 35
+    note: "پیش‌فرض — نیاز به بازبینی"
+  - code: pellet_to_dri
+    name_fa: احیا مستقیم
+    output: dri
+    sort_order: 30
+    inputs: [{product: pellet, tons_per_ton: 1.45}]
+    gas_m3: 300
+    elec_kwh: 110
+    note: "پیش‌فرض — نیاز به بازبینی"
+  - code: dri_to_billet
+    name_fa: فولادسازی (شمش)
+    output: billet
+    sort_order: 40
+    inputs: [{product: dri, tons_per_ton: 1.02}, {product: scrap, tons_per_ton: 0.15}]
+    gas_m3: 10
+    elec_kwh: 650
+    note: "پیش‌فرض — نیاز به بازبینی"
+  - code: dri_to_slab
+    name_fa: فولادسازی (اسلب)
+    output: slab
+    sort_order: 45
+    inputs: [{product: dri, tons_per_ton: 1.02}, {product: scrap, tons_per_ton: 0.15}]
+    gas_m3: 10
+    elec_kwh: 650
+    note: "پیش‌فرض — نیاز به بازبینی"
+  - code: billet_to_rebar
+    name_fa: نورد میلگرد
+    output: rebar
+    sort_order: 50
+    inputs: [{product: billet, tons_per_ton: 1.03}]
+    gas_m3: 35
+    elec_kwh: 110
+    note: "پیش‌فرض — نیاز به بازبینی"
+  - code: billet_to_beam
+    name_fa: نورد تیرآهن
+    output: beam
+    sort_order: 55
+    inputs: [{product: billet, tons_per_ton: 1.04}]
+    gas_m3: 38
+    elec_kwh: 120
+    note: "پیش‌فرض — نیاز به بازبینی"
+  - code: slab_to_hrc
+    name_fa: نورد گرم
+    output: hrc
+    sort_order: 60
+    inputs: [{product: slab, tons_per_ton: 1.03}]
+    gas_m3: 40
+    elec_kwh: 100
+    note: "پیش‌فرض — نیاز به بازبینی"
+  - code: hrc_to_crc
+    name_fa: نورد سرد
+    output: crc
+    sort_order: 70
+    inputs: [{product: hrc, tons_per_ton: 1.05}]
+    gas_m3: 20
+    elec_kwh: 120
+    note: "پیش‌فرض — نیاز به بازبینی"
+  - code: crc_to_galvanized
+    name_fa: گالوانیزه
+    output: galvanized
+    sort_order: 80
+    inputs: [{product: crc, tons_per_ton: 1.0}]
+    gas_m3: 15
+    elec_kwh: 60
+    note: "پیش‌فرض — نیاز به بازبینی. هزینه روی (زینک) در نظر گرفته نشده است."
+  - code: hrc_to_pipe
+    name_fa: لوله‌سازی
+    output: pipe
+    sort_order: 90
+    inputs: [{product: hrc, tons_per_ton: 1.03}]
+    gas_m3: 0
+    elec_kwh: 40
+    note: "پیش‌فرض — نیاز به بازبینی"

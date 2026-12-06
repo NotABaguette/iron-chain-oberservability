@@ -1,0 +1,591 @@
+"""Collection scheduler: ``python -m orechain scheduler [--once] [--job NAME] [--status]``.
+
+A separate long-running process (never started from the web server). Every tick
+(default 60 s) it walks the jobs in order and runs each one that is due, one at a
+time, by calling the existing collector functions in-process:
+
+    fx     dollar rates (TGJU free market + NIMA)    orechain.collectors.fx_tgju:run
+    ime    IME trades, trailing window, --force      orechain.collectors.ime:run
+    codal  Codal search + report fetch, then parse + resolve
+                                                     orechain.collectors.codal_search:run,
+                                                     orechain.parsers.codal:run
+    map    re-apply mapping rules                    orechain.mapping.apply:run
+
+Times are Tehran local time (Asia/Tehran; Iran has had no DST since 2022). A job is
+due when its most recent slot has passed and the job has not been attempted since
+that slot. After downtime the job therefore runs once (not once per missed slot),
+and a restart does not re-run jobs that already ran for the current slot. ``map``
+is also due whenever ``ime`` or ``codal`` succeeded after map's last attempt.
+
+State lives in ``<data>/scheduler_state.json``; when a job has no entry yet, its last
+attempt is taken from the newest ``collector_run`` row of its collectors, so a first
+start after manual runs does not repeat them.
+
+A failing job (non-zero return or exception) is logged with the error and is retried
+at its next slot; it never stops the other jobs or the loop. Log:
+``<data>/logs/scheduler.log`` (UTF-8, rotated at 5 MB, 5 files kept). Collector
+output printed to stdout/stderr is captured into the log.
+
+A lock file ``<data>/scheduler.lock`` (JSON with the PID) prevents two scheduler
+processes; a lock whose PID is no longer running is treated as stale and replaced.
+``--once`` and ``--job`` take the same lock.
+
+Configuration (environment or ``.env``; times ``HH:MM`` comma separated):
+
+    ORECHAIN_SCHED_JOBS=fx,ime,codal,map          enabled jobs for the loop
+    ORECHAIN_SCHED_TICK_SECONDS=60
+    ORECHAIN_SCHED_FX_TIMES=09:30,13:30,17:30
+    ORECHAIN_SCHED_IME_TIMES=19:00
+    ORECHAIN_SCHED_IME_DAYS=sat,sun,mon,tue,wed   trading days
+    ORECHAIN_SCHED_IME_LOOKBACK_DAYS=7            window = today-6 .. today
+    ORECHAIN_SCHED_IME_CATS=                      blank = collector default (1-1,1-49,1-97)
+    ORECHAIN_SCHED_CODAL_TIMES=08:30,20:30
+    ORECHAIN_SCHED_MAP_TIMES=22:00
+"""
+from __future__ import annotations
+
+import argparse
+import contextlib
+import io
+import json
+import logging
+import logging.handlers
+import os
+import socket
+import sys
+import time as _time
+import traceback
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from datetime import UTC, datetime, time, timedelta, timezone, tzinfo
+from pathlib import Path
+
+from orechain.core.config import ROOT_DIR, get_settings, parse_env_file
+
+log = logging.getLogger("orechain.scheduler")
+
+
+def _tehran() -> tzinfo:
+    try:
+        from zoneinfo import ZoneInfo
+        return ZoneInfo("Asia/Tehran")
+    except Exception:  # no tz database: Iran is UTC+03:30 all year since 2022
+        return timezone(timedelta(hours=3, minutes=30), "IRST")
+
+
+TEHRAN = _tehran()
+JOB_ORDER = ("fx", "ime", "codal", "map")
+_DAY_NAMES = {"mon": 0, "tue": 1, "wed": 2, "thu": 3, "fri": 4, "sat": 5, "sun": 6}
+LOOKBACK_DAYS_FOR_SLOTS = 8
+
+
+# --- configuration -----------------------------------------------------------
+
+@dataclass(frozen=True)
+class Job:
+    name: str
+    times: tuple[time, ...]
+    days: frozenset[int] | None = None          # Python weekdays; None = every day
+    after: tuple[str, ...] = ()                  # also due when one of these succeeded since
+    collectors: tuple[str, ...] = ()             # collector_run names for the initial state
+
+
+@dataclass(frozen=True)
+class SchedulerConfig:
+    jobs: dict[str, Job]
+    enabled: tuple[str, ...]
+    tick_seconds: int = 60
+    ime_lookback_days: int = 7
+    ime_cats: tuple[str, ...] | None = None
+    data_dir: Path = field(default_factory=lambda: get_settings().data_dir)
+
+    @property
+    def state_path(self) -> Path:
+        return self.data_dir / "scheduler_state.json"
+
+    @property
+    def lock_path(self) -> Path:
+        return self.data_dir / "scheduler.lock"
+
+    @property
+    def log_path(self) -> Path:
+        return self.data_dir / "logs" / "scheduler.log"
+
+
+def parse_times(text: str) -> tuple[time, ...]:
+    out = []
+    for part in text.replace(" ", "").split(","):
+        if not part:
+            continue
+        hh, _, mm = part.partition(":")
+        out.append(time(int(hh), int(mm or 0)))
+    if not out:
+        raise ValueError(f"no times in {text!r}")
+    return tuple(sorted(set(out)))
+
+
+def parse_days(text: str) -> frozenset[int] | None:
+    text = text.strip().lower()
+    if not text or text in {"all", "*"}:
+        return None
+    try:
+        return frozenset(_DAY_NAMES[d.strip()[:3]] for d in text.split(",") if d.strip())
+    except KeyError as exc:
+        raise ValueError(f"unknown weekday {exc.args[0]!r} (use sat,sun,mon,...)") from None
+
+
+def load_config(env: dict[str, str] | None = None, data_dir: Path | None = None,
+                env_file: Path | None = ROOT_DIR / ".env") -> SchedulerConfig:
+    merged = parse_env_file(env_file) if env_file else {}
+    merged.update(os.environ if env is None else env)
+
+    def get(key: str, default: str) -> str:
+        value = merged.get(f"ORECHAIN_SCHED_{key}")
+        return default if value is None or not value.strip() else value.strip()
+
+    jobs = {
+        "fx": Job("fx", parse_times(get("FX_TIMES", "09:30,13:30,17:30")),
+                  collectors=("fx_tgju",)),
+        "ime": Job("ime", parse_times(get("IME_TIMES", "19:00")),
+                   days=parse_days(get("IME_DAYS", "sat,sun,mon,tue,wed")),
+                   collectors=("ime",)),
+        "codal": Job("codal", parse_times(get("CODAL_TIMES", "08:30,20:30")),
+                     collectors=("codal_search", "codal_parse")),
+        "map": Job("map", parse_times(get("MAP_TIMES", "22:00")), after=("ime", "codal")),
+    }
+    enabled = tuple(j.strip() for j in get("JOBS", ",".join(JOB_ORDER)).split(",") if j.strip())
+    unknown = [j for j in enabled if j not in jobs]
+    if unknown:
+        raise ValueError(f"ORECHAIN_SCHED_JOBS: unknown job(s) {unknown}; known: {list(jobs)}")
+    cats = get("IME_CATS", "")
+    return SchedulerConfig(
+        jobs=jobs,
+        enabled=tuple(j for j in JOB_ORDER if j in enabled),
+        tick_seconds=max(5, int(get("TICK_SECONDS", "60"))),
+        ime_lookback_days=max(1, int(get("IME_LOOKBACK_DAYS", "7"))),
+        ime_cats=tuple(c.strip() for c in cats.split(",") if c.strip()) or None,
+        data_dir=data_dir or get_settings().data_dir,
+    )
+
+
+# --- due-time logic (pure) -----------------------------------------------------
+
+def _aware(dt: datetime) -> datetime:
+    return dt if dt.tzinfo else dt.replace(tzinfo=UTC)
+
+
+def _parse_dt(value: str | None) -> datetime | None:
+    if not value:
+        return None
+    try:
+        return _aware(datetime.fromisoformat(value))
+    except ValueError:
+        return None
+
+
+def latest_slot(job: Job, now: datetime) -> datetime | None:
+    """The most recent scheduled time at or before ``now`` (Tehran), within 8 days."""
+    local = _aware(now).astimezone(TEHRAN)
+    for back in range(LOOKBACK_DAYS_FOR_SLOTS):
+        day = local.date() - timedelta(days=back)
+        if job.days is not None and day.weekday() not in job.days:
+            continue
+        for t in sorted(job.times, reverse=True):
+            slot = datetime.combine(day, t, tzinfo=TEHRAN)
+            if slot <= local:
+                return slot
+    return None
+
+
+def next_slot(job: Job, now: datetime) -> datetime | None:
+    local = _aware(now).astimezone(TEHRAN)
+    for ahead in range(LOOKBACK_DAYS_FOR_SLOTS):
+        day = local.date() + timedelta(days=ahead)
+        if job.days is not None and day.weekday() not in job.days:
+            continue
+        for t in sorted(job.times):
+            slot = datetime.combine(day, t, tzinfo=TEHRAN)
+            if slot > local:
+                return slot
+    return None
+
+
+def is_due(job: Job, now: datetime, state: dict) -> tuple[bool, str]:
+    """Return ``(due, reason)``. ``state`` maps job name -> its state dict."""
+    js = state.get(job.name) or {}
+    last = _parse_dt(js.get("last_attempt"))
+    slot = latest_slot(job, now)
+    if slot is not None and (last is None or last < slot):
+        late = _aware(now) - slot
+        kind = "catch-up for" if late > timedelta(minutes=15) else "slot"
+        return True, f"{kind} {slot.strftime('%Y-%m-%d %H:%M')} Tehran"
+    for dep in job.after:
+        dep_ok = _parse_dt((state.get(dep) or {}).get("last_success"))
+        if dep_ok is not None and (last is None or last < dep_ok):
+            return True, f"after successful {dep}"
+    return False, ""
+
+
+# --- state file ----------------------------------------------------------------
+
+def load_state(path: Path) -> dict:
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except FileNotFoundError:
+        return {}
+    except (OSError, ValueError) as exc:
+        log.warning("state file %s unreadable (%s); starting from history", path, exc)
+        return {}
+
+
+def save_state(path: Path, state: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(state, ensure_ascii=False, indent=2, sort_keys=True),
+                   encoding="utf-8")
+    os.replace(tmp, path)
+
+
+def seed_state_from_history(state: dict, jobs: dict[str, Job]) -> dict:
+    """For jobs without state, use the newest ``collector_run`` of their collectors."""
+    missing = [j for j in jobs.values() if j.name not in state and j.collectors]
+    if not missing:
+        return state
+    try:
+        from sqlalchemy import func, select
+
+        from orechain.core.db import session_scope
+        from orechain.models import CollectorRun
+        with session_scope() as s:
+            for job in missing:
+                last = s.scalar(select(func.max(CollectorRun.started_at)).where(
+                    CollectorRun.collector.in_(job.collectors)))
+                last_ok = s.scalar(select(func.max(CollectorRun.started_at)).where(
+                    CollectorRun.collector.in_(job.collectors),
+                    CollectorRun.status.in_(("ok", "empty"))))
+                if last is not None:
+                    state[job.name] = {"last_attempt": _aware(last).isoformat(),
+                                       "last_status": "history"}
+                    if last_ok is not None:
+                        state[job.name]["last_success"] = _aware(last_ok).isoformat()
+                    log.info("%s: no scheduler state; last collector_run %s", job.name,
+                             _aware(last).isoformat())
+    except Exception as exc:  # DB not initialised yet etc.
+        log.warning("could not read collector_run history: %s", exc)
+    return state
+
+
+# --- jobs ----------------------------------------------------------------------
+
+Runner = Callable[[SchedulerConfig, datetime], int | None]
+
+
+def _job_fx(cfg: SchedulerConfig, now: datetime) -> int | None:
+    from orechain.collectors import fx_tgju
+    return fx_tgju.run(argparse.Namespace(full=False))
+
+
+def ime_window(cfg: SchedulerConfig, now: datetime) -> tuple[str, str]:
+    from orechain.core.jalali import jdate_str
+    today = _aware(now).astimezone(TEHRAN).date()
+    return jdate_str(today - timedelta(days=cfg.ime_lookback_days - 1)), jdate_str(today)
+
+
+def _job_ime(cfg: SchedulerConfig, now: datetime) -> int | None:
+    from orechain.collectors import ime
+    date_from, date_to = ime_window(cfg, now)
+    return ime.run(argparse.Namespace(date_from=date_from, date_to=date_to,
+                                      cats=list(cfg.ime_cats) if cfg.ime_cats else None,
+                                      force=True))
+
+
+def _job_codal(cfg: SchedulerConfig, now: datetime) -> int | None:
+    from orechain.collectors import codal_search
+    from orechain.parsers import codal as codal_parser
+    rc_search = codal_search.run(argparse.Namespace(ticker=None, max_pages=None, since=None))
+    if rc_search:
+        log.warning("codal search returned %s; parsing what is already fetched", rc_search)
+    rc_parse = codal_parser.run(argparse.Namespace(ticker=None, reparse=False))
+    return int(rc_search or 0) or int(rc_parse or 0)
+
+
+def _job_map(cfg: SchedulerConfig, now: datetime) -> int | None:
+    from orechain.mapping import apply
+    return apply.run(argparse.Namespace(source=None))
+
+
+RUNNERS: dict[str, Runner] = {"fx": _job_fx, "ime": _job_ime, "codal": _job_codal,
+                              "map": _job_map}
+
+
+class _LogStream(io.TextIOBase):
+    """File-like object that sends each printed line to a logger."""
+
+    def __init__(self, logger: logging.Logger, level: int):
+        self.logger, self.level, self.buf = logger, level, ""
+
+    def writable(self) -> bool:
+        return True
+
+    def write(self, s: str) -> int:
+        self.buf += s
+        while "\n" in self.buf:
+            line, self.buf = self.buf.split("\n", 1)
+            if line.strip():
+                self.logger.log(self.level, line.rstrip())
+        return len(s)
+
+    def flush(self) -> None:
+        if self.buf.strip():
+            self.logger.log(self.level, self.buf.rstrip())
+        self.buf = ""
+
+
+def run_job(name: str, cfg: SchedulerConfig, state: dict, now: datetime | None = None,
+            runners: dict[str, Runner] | None = None,
+            clock: Callable[[], datetime] | None = None) -> bool:
+    """Run one job, isolate its failure, record the outcome in ``state``. Returns success."""
+    runners = runners or RUNNERS
+    clock = clock or (lambda: datetime.now(UTC))
+    started = now or clock()
+    jlog = logging.getLogger(f"orechain.scheduler.{name}")
+    log.info("%s: start", name)
+    t0 = _time.monotonic()
+    error: str | None = None
+    out, err = _LogStream(jlog, logging.INFO), _LogStream(jlog, logging.WARNING)
+    try:
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            rc = runners[name](cfg, started)
+        if rc:
+            error = f"returned {rc}"
+    except KeyboardInterrupt:
+        raise
+    except BaseException as exc:  # noqa: BLE001 - one job must never stop the loop
+        error = f"{type(exc).__name__}: {exc}"
+        jlog.error("traceback:\n%s", traceback.format_exc().rstrip())
+    finally:
+        out.flush()
+        err.flush()
+    finished = clock()
+    js = state.setdefault(name, {})
+    js["last_attempt"] = _aware(finished).isoformat()
+    js["last_started"] = _aware(started).isoformat()
+    js["last_seconds"] = round(_time.monotonic() - t0, 1)
+    if error is None:
+        js["last_status"] = "ok"
+        js["last_success"] = js["last_attempt"]
+        js.pop("last_error", None)
+        log.info("%s: ok (%.1fs)", name, js["last_seconds"])
+        return True
+    js["last_status"] = "failed"
+    js["last_error"] = error[:2000]
+    log.error("%s: FAILED (%.1fs): %s - retried at the next slot", name, js["last_seconds"],
+              error)
+    return False
+
+
+def tick(cfg: SchedulerConfig, state: dict, now: datetime,
+         runners: dict[str, Runner] | None = None,
+         clock: Callable[[], datetime] | None = None) -> dict[str, bool]:
+    """Run every enabled job that is due (in order). Saves state after each job.
+
+    ``clock`` gives the current time between jobs (the loop passes the real clock, so a
+    long job's finish time is recorded); without it every job sees ``now``.
+    """
+    clock = clock or (lambda: now)
+    results: dict[str, bool] = {}
+    for name in cfg.enabled:
+        current = clock()
+        due, reason = is_due(cfg.jobs[name], current, state)
+        if not due:
+            continue
+        log.info("%s: due (%s)", name, reason)
+        results[name] = run_job(name, cfg, state, current, runners, clock)
+        save_state(cfg.state_path, state)
+    return results
+
+
+# --- lock ----------------------------------------------------------------------
+
+class LockHeld(RuntimeError):
+    def __init__(self, pid: int | None, path: Path):
+        super().__init__(f"another scheduler is running (pid {pid}, lock {path})")
+        self.pid = pid
+
+
+def pid_alive(pid: int) -> bool:
+    if pid <= 0:
+        return False
+    if os.name == "nt":
+        import ctypes
+        from ctypes import wintypes
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel32.OpenProcess.restype = wintypes.HANDLE
+        handle = kernel32.OpenProcess(0x1000, False, pid)  # QUERY_LIMITED_INFORMATION
+        if not handle:
+            return ctypes.get_last_error() == 5  # access denied: exists, not ours
+        try:
+            code = wintypes.DWORD()
+            if not kernel32.GetExitCodeProcess(handle, ctypes.byref(code)):
+                return True
+            return code.value == 259  # STILL_ACTIVE
+        finally:
+            kernel32.CloseHandle(handle)
+    try:
+        os.kill(pid, 0)  # POSIX only; on Windows os.kill would terminate the process
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
+
+
+class SchedulerLock:
+    """Exclusive lock file holding ``{"pid", "host", "started"}``; stale locks are replaced."""
+
+    FRESH_UNREADABLE_SECONDS = 60
+
+    def __init__(self, path: Path, is_alive: Callable[[int], bool] = pid_alive):
+        self.path, self.is_alive, self.held = path, is_alive, False
+
+    def _read(self) -> dict | None:
+        try:
+            return json.loads(self.path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return None
+
+    def acquire(self) -> None:
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        for _ in range(3):
+            try:
+                fd = os.open(self.path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+            except FileExistsError:
+                info = self._read()
+                pid = info.get("pid") if isinstance(info, dict) else None
+                if pid is None:
+                    try:
+                        age = _time.time() - self.path.stat().st_mtime
+                    except FileNotFoundError:
+                        continue
+                    if age < self.FRESH_UNREADABLE_SECONDS:  # being written right now
+                        raise LockHeld(None, self.path) from None
+                elif int(pid) != os.getpid() and self.is_alive(int(pid)):
+                    raise LockHeld(int(pid), self.path) from None
+                elif int(pid) == os.getpid() and self.held:
+                    return
+                log.warning("removing stale scheduler lock %s (pid %s not running)",
+                            self.path, pid)
+                with contextlib.suppress(FileNotFoundError):
+                    self.path.unlink()
+                continue
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                json.dump({"pid": os.getpid(), "host": socket.gethostname(),
+                           "started": datetime.now(UTC).isoformat()}, f)
+            self.held = True
+            return
+        raise LockHeld(None, self.path)
+
+    def release(self) -> None:
+        if not self.held:
+            return
+        info = self._read()
+        if isinstance(info, dict) and info.get("pid") == os.getpid():
+            with contextlib.suppress(FileNotFoundError):
+                self.path.unlink()
+        self.held = False
+
+    def __enter__(self) -> SchedulerLock:
+        self.acquire()
+        return self
+
+    def __exit__(self, *exc) -> None:
+        self.release()
+
+
+# --- logging / entry point -------------------------------------------------------
+
+def setup_logging(log_path: Path, console: bool = True) -> None:
+    log_path.parent.mkdir(parents=True, exist_ok=True)
+    root = logging.getLogger()
+    for h in list(root.handlers):
+        if getattr(h, "_orechain_scheduler", False):
+            root.removeHandler(h)
+    fmt = logging.Formatter("%(asctime)s %(levelname)s %(name)s: %(message)s")
+    fh = logging.handlers.RotatingFileHandler(log_path, maxBytes=5_000_000, backupCount=5,
+                                              encoding="utf-8")
+    fh.setFormatter(fmt)
+    fh._orechain_scheduler = True  # type: ignore[attr-defined]
+    root.addHandler(fh)
+    if console:
+        ch = logging.StreamHandler(sys.__stderr__ or sys.stderr)
+        ch.setFormatter(fmt)
+        ch._orechain_scheduler = True  # type: ignore[attr-defined]
+        root.addHandler(ch)
+    root.setLevel(logging.INFO)
+    for noisy in ("httpx", "httpcore"):
+        logging.getLogger(noisy).setLevel(logging.WARNING)
+
+
+def print_status(cfg: SchedulerConfig, state: dict, now: datetime) -> None:
+    for name in JOB_ORDER:
+        job = cfg.jobs[name]
+        js = state.get(name) or {}
+        due, reason = is_due(job, now, state)
+        nxt = next_slot(job, now)
+        print(f"{name:6} enabled={'yes' if name in cfg.enabled else 'no ':3} "
+              f"last={js.get('last_attempt', '-')} status={js.get('last_status', '-')} "
+              f"due={'yes (' + reason + ')' if due else 'no'} "
+              f"next={nxt.strftime('%Y-%m-%d %H:%M') if nxt else '-'} Tehran")
+        if js.get("last_error"):
+            print(f"       last_error: {js['last_error']}")
+
+
+def run(args: argparse.Namespace) -> int:
+    cfg = load_config()
+    once = bool(getattr(args, "once", False))
+    only = getattr(args, "job", None)
+    if getattr(args, "status", False):
+        state = seed_state_from_history(load_state(cfg.state_path), cfg.jobs)
+        print_status(cfg, state, datetime.now(UTC))
+        return 0
+    setup_logging(cfg.log_path)
+    lock = SchedulerLock(cfg.lock_path)
+    try:
+        lock.acquire()
+    except LockHeld as exc:
+        log.error("%s; not starting", exc)
+        return 1
+    try:
+        state = seed_state_from_history(load_state(cfg.state_path), cfg.jobs)
+        if once or only:
+            names = [only] if only else list(cfg.enabled)
+            log.info("running once: %s", ", ".join(names))
+            ok = True
+            for name in names:
+                ok &= run_job(name, cfg, state)
+                save_state(cfg.state_path, state)
+            return 0 if ok else 1
+        log.info("scheduler started (pid %s, tick %ss, jobs %s); log %s", os.getpid(),
+                 cfg.tick_seconds, ",".join(cfg.enabled), cfg.log_path)
+        for name in cfg.enabled:
+            job = cfg.jobs[name]
+            log.info("  %s at %s%s", name, ",".join(t.strftime("%H:%M") for t in job.times),
+                     "" if job.days is None else " on " + ",".join(
+                         k for k, v in _DAY_NAMES.items() if v in job.days))
+        while True:
+            try:
+                tick(cfg, state, datetime.now(UTC), clock=lambda: datetime.now(UTC))
+            except Exception:  # noqa: BLE001 - the loop itself must survive (e.g. disk full)
+                log.exception("scheduler tick failed; continuing")
+            _time.sleep(cfg.tick_seconds)
+    except KeyboardInterrupt:
+        log.info("scheduler stopped (interrupt)")
+        return 130
+    finally:
+        lock.release()
+
+
+__all__ = ["run", "Job", "SchedulerConfig", "load_config", "latest_slot", "next_slot",
+           "is_due", "tick", "run_job", "SchedulerLock", "LockHeld", "pid_alive",
+           "load_state", "save_state", "seed_state_from_history", "RUNNERS", "ime_window"]

@@ -1,0 +1,304 @@
+"""Chain-link spreads and margins.
+
+- spread(link, m) = P_out − Σ tons_per_ton · P_in, null unless every price exists in m.
+- energy, ``norm``: gas_m3 × gas tariff + elec_kwh × electricity tariff (latest tariff
+  effective on or before m); null when a carrier the link uses has no tariff yet.
+- energy, ``actual`` (``company_energy_month``; gas + electricity; amounts million rial):
+  * links represented by single-step companies (profile ``single_step`` with
+    ``main_link_code``): Σ energy amount ÷ Σ production of the link's output;
+  * other links: the volume-weighted actual unit rates paid by tracked companies that
+    month applied to the link's norms.
+- calibration (integrated companies): actual energy amount ÷ Σ(production × norm energy
+  cost of the producing link at the company's own rates); flag outside 0.7–1.4.
+- margin = spread − energy; margin_pct = margin ÷ output price × 100.
+"""
+from __future__ import annotations
+
+import pandas as pd
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from orechain.core.textnorm import normalize_fa
+from orechain.metrics.common import (cached, companies, div, fx_monthly, grid_for, links, num,
+                                     tariff_at, tariffs)
+from orechain.metrics.prices import company_rows, monthly_prices, production_once
+from orechain.models import Company, CompanyEnergyMonth
+
+CAL_LOW, CAL_HIGH = 0.7, 1.4
+CAVEAT_PURCHASED = ("کدال فقط انرژی خریداری‌شده را نشان می‌دهد؛ برق تولید داخل کارخانه "
+                    "(خودتأمین) دیده نمی‌شود.")
+
+
+# --- spreads -----------------------------------------------------------------------
+
+def link_spreads(session: Session, source: str) -> dict[str, dict[str, float]]:
+    prices = monthly_prices(session, source)
+    out: dict[str, dict[str, float]] = {}
+    for lk in links(session):
+        pout = prices.get(lk["output"], {})
+        res: dict[str, float] = {}
+        for m, po in pout.items():
+            cost = 0.0
+            for i in lk["inputs"]:
+                pi = prices.get(i["product"], {}).get(m)
+                if pi is None:
+                    cost = None
+                    break
+                cost += i["tons_per_ton"] * pi
+            if cost is not None and lk["inputs"]:
+                res[m] = po - cost
+        out[lk["code"]] = res
+    return out
+
+
+# --- norm energy -------------------------------------------------------------------
+
+def norm_energy(session: Session, months: list[str]) -> tuple[dict[str, dict[str, float | None]],
+                                                              dict[str, list[str]]]:
+    """(link → {ym: energy cost per ton}, carrier → months without a tariff)."""
+    tt = tariffs(session)
+    missing: dict[str, list[str]] = {"gas": [], "elec": []}
+    rates = {}
+    for m in months:
+        g, e = tariff_at(tt.get("gas", []), m), tariff_at(tt.get("elec", []), m)
+        rates[m] = (g, e)
+    lks = links(session)
+    uses_gas = any(lk["gas_m3"] > 0 for lk in lks)
+    uses_elec = any(lk["elec_kwh"] > 0 for lk in lks)
+    for m, (g, e) in rates.items():
+        if g is None and uses_gas:
+            missing["gas"].append(m)
+        if e is None and uses_elec:
+            missing["elec"].append(m)
+    out = {}
+    for lk in lks:
+        out[lk["code"]] = {m: _energy(lk, g, e) for m, (g, e) in rates.items()}
+    return out, missing
+
+
+def _energy(lk: dict, gas_rate: float | None, elec_rate_kwh: float | None) -> float | None:
+    total = 0.0
+    if lk["gas_m3"] > 0:
+        if gas_rate is None:
+            return None
+        total += lk["gas_m3"] * gas_rate
+    if lk["elec_kwh"] > 0:
+        if elec_rate_kwh is None:
+            return None
+        total += lk["elec_kwh"] * elec_rate_kwh
+    return total
+
+
+# --- actual energy -----------------------------------------------------------------
+
+def _qty_factor(carrier: str, unit: str | None) -> float:
+    """Factor to m³ (gas) or kWh (electricity). Codal electricity default: MWh."""
+    u = normalize_fa(unit).replace(" ", "").lower()
+    if carrier == "elec":
+        if "گیگاوات" in u or "gwh" in u:
+            return 1e6
+        if "مگاوات" in u or "mwh" in u:
+            return 1000.0
+        if "کیلووات" in u or "kwh" in u:
+            return 1000.0 if "هزار" in u else 1.0
+        return 1000.0
+    if "میلیون" in u:
+        return 1e6
+    if "هزار" in u:
+        return 1000.0
+    return 1.0
+
+
+@cached
+def energy_rows(session: Session) -> pd.DataFrame:
+    """ticker, profile, tracked, main_link_code, carrier, ym, qty (m³ or kWh), amount (rial)."""
+    rows = session.execute(select(
+        Company.ticker, Company.profile, Company.tracked, Company.main_link_code,
+        CompanyEnergyMonth.carrier, CompanyEnergyMonth.unit, CompanyEnergyMonth.jyear,
+        CompanyEnergyMonth.jmonth, CompanyEnergyMonth.qty, CompanyEnergyMonth.amount)
+        .join(Company, Company.id == CompanyEnergyMonth.company_id)
+        .where(CompanyEnergyMonth.carrier.in_(("gas", "elec")))).all()
+    recs = []
+    for t, prof, tr, ml, car, unit, y, m, q, a in rows:
+        qty = float(q) * _qty_factor(car, unit) if q is not None else None
+        recs.append((t, prof, bool(tr), ml, car, f"{y:04d}/{m:02d}", qty,
+                     float(a) * 1e6 if a is not None else None))
+    return pd.DataFrame(recs, columns=["ticker", "profile", "tracked", "main_link_code",
+                                       "carrier", "ym", "qty", "amount"])
+
+
+def _rates(df: pd.DataFrame, keys: list[str]) -> dict[tuple, float]:
+    d = df[(df["qty"].fillna(0) > 0) & (df["amount"].fillna(0) > 0)]
+    if d.empty:
+        return {}
+    g = d.groupby([*keys, "carrier"], as_index=False).agg(q=("qty", "sum"), a=("amount", "sum"))
+    return {tuple(r[k] for k in [*keys, "carrier"]): r["a"] / r["q"]
+            for _, r in g.iterrows()}
+
+
+def actual_energy(session: Session, months: list[str]
+                  ) -> tuple[dict[str, dict[str, float | None]], dict[str, str], list[dict]]:
+    """(link → {ym: energy per ton}, link → approach, calibration rows)."""
+    lks = links(session)
+    comps = companies(session)
+    df = energy_rows(session)
+    tracked = df[df["tracked"]] if not df.empty else df
+    pooled = _rates(tracked, ["ym"]) if not df.empty else {}
+    # single-step representation
+    single = {c["ticker"]: c["main_link_code"] for c in comps
+              if c["profile"] == "single_step" and c["main_link_code"] and c["tracked"]}
+    rows = company_rows(session)
+    prod = production_once(rows) if not rows.empty else pd.DataFrame(
+        columns=["ticker", "product", "ym", "prod_qty"])
+    approach: dict[str, str] = {}
+    out: dict[str, dict[str, float | None]] = {}
+    for lk in lks:
+        tickers = [t for t, code in single.items() if code == lk["code"]]
+        res: dict[str, float | None] = {}
+        if tickers:
+            approach[lk["code"]] = "single_step"
+            e = df[df["ticker"].isin(tickers)] if not df.empty else df
+            p = prod[prod["ticker"].isin(tickers) & (prod["product"] == lk["output"])]
+            for m in months:
+                amt = e[e["ym"] == m]["amount"].sum() if not e.empty else 0.0
+                tons = p[p["ym"] == m]["prod_qty"].sum() if not p.empty else 0.0
+                res[m] = float(amt) / float(tons) if amt > 0 and tons > 0 else None
+        else:
+            approach[lk["code"]] = "rates"
+            for m in months:
+                res[m] = _energy(lk, pooled.get((m, "gas")), pooled.get((m, "elec")))
+        out[lk["code"]] = res
+    calib = calibration(session, months, df, prod, lks, comps)
+    return out, approach, calib
+
+
+def calibration(session: Session, months: list[str], df: pd.DataFrame, prod: pd.DataFrame,
+                lks: list[dict], comps: list[dict]) -> list[dict]:
+    if df.empty:
+        return []
+    by_output: dict[str, dict] = {}
+    for lk in lks:
+        by_output.setdefault(lk["output"], lk)
+    own = _rates(df, ["ticker", "ym"])
+    mset = set(months)
+    out = []
+    for c in comps:
+        if c["profile"] != "integrated":
+            continue
+        e = df[(df["ticker"] == c["ticker"]) & df["ym"].isin(mset)]
+        if e.empty:
+            continue
+        for m, g in e.groupby("ym"):
+            actual = float(g["amount"].fillna(0).sum())
+            p = prod[(prod["ticker"] == c["ticker"]) & (prod["ym"] == m)]
+            implied = 0.0
+            ok = True
+            for prd, q in zip(p["product"], p["prod_qty"]):
+                lk = by_output.get(prd)
+                if lk is None or not q or q <= 0:
+                    continue
+                cost = _energy(lk, own.get((c["ticker"], m, "gas")),
+                               own.get((c["ticker"], m, "elec")))
+                if cost is None:
+                    ok = False
+                    break
+                implied += float(q) * cost
+            k = actual / implied if ok and implied > 0 and actual > 0 else None
+            out.append({"ticker": c["ticker"], "name_fa": c["name_fa"], "ym": m,
+                        "k": num(k, 3),
+                        "flag": bool(k is not None and (k < CAL_LOW or k > CAL_HIGH))})
+    out.sort(key=lambda r: (r["ym"], r["ticker"]))
+    return out
+
+
+# --- assembled ---------------------------------------------------------------------
+
+def _ranges(months: list[str]) -> str:
+    """'1403/01 تا 1403/05، 1404/02' from a sorted month list."""
+    from orechain.metrics.common import next_ym
+    if not months:
+        return ""
+    parts, start, prev = [], months[0], months[0]
+    for m in months[1:]:
+        if m == next_ym(prev):
+            prev = m
+            continue
+        parts.append(start if start == prev else f"{start} تا {prev}")
+        start = prev = m
+    parts.append(start if start == prev else f"{start} تا {prev}")
+    return "، ".join(parts)
+
+
+CARRIER_FA = {"gas": "گاز", "elec": "برق"}
+
+
+@cached
+def link_table(session: Session, method: str, source: str, frm: str | None, to: str | None
+               ) -> dict:
+    """Rial values per link and month plus caveats/calibration (unit-free core)."""
+    spreads = link_spreads(session, source)
+    prices = monthly_prices(session, source)
+    x = grid_for([m for v in spreads.values() for m in v], frm, to)
+    caveats: list[str] = []
+    calib: list[dict] = []
+    lks = links(session)
+    if method == "norm":
+        energy, missing = norm_energy(session, x)
+        for car, ms in missing.items():
+            if ms:
+                caveats.append(f"تعرفه {CARRIER_FA[car]} برای این ماه‌ها ثبت نشده است؛ هزینه "
+                               f"انرژی و حاشیه آن‌ها خالی است: {_ranges(ms)}")
+        caveats.append("روش نُرم: مصرف استاندارد گاز و برق هر حلقه × تعرفه رسمی همان ماه؛ "
+                       "نُرم‌ها پیش‌فرض‌اند و باید بازبینی شوند.")
+    else:
+        energy, approach, calib = actual_energy(session, x)
+        caveats.append(CAVEAT_PURCHASED)
+        ss = [lk["name_fa"] for lk in lks if approach.get(lk["code"]) == "single_step"]
+        rt = [lk["name_fa"] for lk in lks if approach.get(lk["code"]) == "rates"]
+        if ss:
+            caveats.append("حلقه‌هایی با هزینه انرژی شرکت‌های تک‌مرحله‌ای (هزینه انرژی ÷ تولید): "
+                           + "، ".join(ss))
+        if rt:
+            caveats.append("حلقه‌هایی با نرخ واقعی واحد انرژی شرکت‌های پایش‌شده × نُرم مصرف: "
+                           + "، ".join(rt))
+        no_data = [m for m in x if all(energy[lk["code"]].get(m) is None for lk in lks)]
+        if no_data:
+            caveats.append("برای این ماه‌ها داده انرژی کدال در دسترس نیست: " + _ranges(no_data))
+    rows = {}
+    for lk in lks:
+        sp, en, po = spreads.get(lk["code"], {}), energy.get(lk["code"], {}), prices.get(
+            lk["output"], {})
+        r = {"spread": [], "energy": [], "margin": [], "margin_pct": [], "pout": []}
+        for m in x:
+            s, e = sp.get(m), en.get(m)
+            mg = s - e if s is not None and e is not None else None
+            r["spread"].append(s)
+            r["energy"].append(e)
+            r["margin"].append(mg)
+            r["margin_pct"].append(num(div(mg, po.get(m)) * 100, 2)
+                                   if div(mg, po.get(m)) is not None else None)
+        rows[lk["code"]] = r
+    return {"x": x, "rows": rows, "calibration": calib, "caveats": caveats}
+
+
+@cached
+def margins(session: Session, method: str, unit: str, source: str, frm: str | None,
+            to: str | None) -> dict:
+    t = link_table(session, method, source, frm, to)
+    x = t["x"]
+    fxm = fx_monthly(session, "free") if unit == "usd" else {}
+    nd = 0 if unit == "rial" else 2
+
+    def conv(vals: list[float | None]) -> list[float | None]:
+        if unit == "rial":
+            return [num(v, nd) for v in vals]
+        return [num(div(v, fxm.get(m)), nd) for v, m in zip(vals, x)]
+
+    out_links = []
+    for lk in links(session):
+        r = t["rows"][lk["code"]]
+        out_links.append({"code": lk["code"], "name_fa": lk["name_fa"], "output": lk["output"],
+                          "spread": conv(r["spread"]), "energy": conv(r["energy"]),
+                          "margin": conv(r["margin"]), "margin_pct": r["margin_pct"]})
+    return {"x": x, "unit": unit, "method": method, "links": out_links,
+            "calibration": t["calibration"], "caveats": t["caveats"]}

@@ -1,0 +1,84 @@
+# Products of the chain. `code` values are the API contract's product codes — do not rename.
+# stage: ore | concentrate | pellet | dri | scrap | semi | long | flat | pipe
+# benchmark_spec: the one spec used as this product's benchmark price (editable).
+products:
+  - code: ore
+    name_fa: سنگ آهن دانه‌بندی (کلوخه)
+    stage: ore
+    sort_order: 10
+    benchmark_spec: سنگ آهن دانه‌بندی
+  - code: concentrate
+    name_fa: کنسانتره سنگ آهن
+    stage: concentrate
+    sort_order: 20
+    benchmark_spec: کنسانتره
+  - code: pellet
+    name_fa: گندله
+    stage: pellet
+    sort_order: 30
+    benchmark_spec: گندله
+  - code: dri
+    name_fa: آهن اسفنجی
+    stage: dri
+    sort_order: 40
+    benchmark_spec: آهن اسفنجی
+  - code: hbi
+    name_fa: آهن اسفنجی فشرده (HBI)
+    stage: dri
+    sort_order: 45
+    benchmark_spec: HBI
+  - code: scrap
+    name_fa: قراضه آهن
+    stage: scrap
+    sort_order: 50
+    benchmark_spec: قراضه آهن
+  - code: billet
+    name_fa: شمش (بیلت/بلوم)
+    stage: semi
+    sort_order: 70
+    benchmark_spec: بلوم 150×150 5SP
+  - code: slab
+    name_fa: اسلب
+    stage: semi
+    sort_order: 75
+    benchmark_spec: اسلب
+  - code: rebar
+    name_fa: میلگرد
+    stage: long
+    sort_order: 80
+    benchmark_spec: میلگرد A3 سایز 14 تا 20
+  - code: beam
+    name_fa: تیرآهن
+    stage: long
+    sort_order: 82
+    benchmark_spec: تیرآهن
+  - code: sections
+    name_fa: نبشی و ناودانی
+    stage: long
+    sort_order: 84
+    benchmark_spec: نبشی و ناودانی
+  - code: wire_rod
+    name_fa: مفتول (کلاف)
+    stage: long
+    sort_order: 86
+    benchmark_spec: مفتول
+  - code: hrc
+    name_fa: ورق گرم
+    stage: flat
+    sort_order: 90
+    benchmark_spec: ورق گرم
+  - code: crc
+    name_fa: ورق سرد
+    stage: flat
+    sort_order: 92
+    benchmark_spec: ورق سرد
+  - code: galvanized
+    name_fa: ورق گالوانیزه (پوشش‌دار)
+    stage: flat
+    sort_order: 94
+    benchmark_spec: ورق گالوانیزه
+  - code: pipe
+    name_fa: لوله فولادی
+    stage: pipe
+    sort_order: 100
+    benchmark_spec: لوله

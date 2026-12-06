@@ -1,0 +1,340 @@
+"""Product prices per source, on the Jalali month grid (and trade-day grid).
+
+- **ime**: benchmark rows only, rial trades only, volume-weighted
+  ``Σ price_avg·qty ÷ Σ qty``; rows with zero/NULL quantity or price are ignored.
+  All contract types (cash, forward «سلف», credit «نسیه», matching) are included.
+- **codal**: tracked companies' *domestic* ``company_month`` rows,
+  ``Σ amount·10⁶ ÷ Σ sales_qty`` (rows with a positive amount and quantity).
+- **bazaar / global**: monthly (or daily) mean of ``price_obs`` after converting
+  ``inc_vat`` to ex-VAT (``common.VAT_TABLE``) and USD observations to rial with that
+  day's free-market rate (for ``unit=usd``: USD kept, rial ÷ that day's rate).
+
+USD for ime/codal: monthly rial ÷ monthly mean free close; daily rial ÷ that day's
+close (carried forward over non-trading days).
+"""
+from __future__ import annotations
+
+from datetime import date, timedelta
+
+import pandas as pd
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from orechain.core.jalali import jdate_str
+from orechain.core.textnorm import normalize_fa
+from orechain.metrics.common import (cached, daily_fx, div, fx_monthly, grid_for, num,
+                                     product_maps, vat_rate, ym)
+from orechain.models import Company, CompanyMonth, ImeTrade, PriceObs
+
+SOURCES = ("ime", "codal", "bazaar", "global")
+RIAL_NAMES = {"ریال", "rial", "irr", ""}
+KHUZESTAN = "فخوز"
+REFS = ("codal_domestic", "codal_export", "codal_blend", "ime_billet")
+REF_NAMES = {
+    "codal_domestic": "نرخ شمش فولاد خوزستان (کدال، داخلی)",
+    "codal_export": "نرخ شمش فولاد خوزستان (کدال، صادراتی)",
+    "codal_blend": "نرخ شمش فولاد خوزستان (کدال، میانگین داخلی و صادراتی)",
+    "ime_billet": "میانگین وزنی شمش در بورس کالا",
+}
+SOURCE_NAMES = {"ime": "بورس کالا", "codal": "کدال", "bazaar": "بازار آزاد",
+                "global": "قیمت جهانی"}
+
+
+# --- IME ---------------------------------------------------------------------------
+
+def _is_rial(currency: str | None) -> bool:
+    return currency is None or normalize_fa(currency).lower() in RIAL_NAMES
+
+
+@cached
+def ime_trades(session: Session) -> pd.DataFrame:
+    """Usable benchmark trades: product, gdate, jdate, ym, price, qty."""
+    id2code, _ = product_maps(session)
+    rows = session.execute(select(
+        ImeTrade.product_id, ImeTrade.gdate, ImeTrade.jdate, ImeTrade.jyear, ImeTrade.jmonth,
+        ImeTrade.price_avg, ImeTrade.qty, ImeTrade.currency).where(
+        ImeTrade.is_benchmark.is_(True), ImeTrade.product_id.is_not(None),
+        ImeTrade.qty > 0, ImeTrade.price_avg > 0)).all()
+    recs = [(id2code.get(pid), g, jd, ym(y, m), float(p), float(q))
+            for pid, g, jd, y, m, p, q, cur in rows if _is_rial(cur) and pid in id2code]
+    return pd.DataFrame(recs, columns=["product", "gdate", "jdate", "ym", "price", "qty"])
+
+
+def _weighted(df: pd.DataFrame, keys: list[str]) -> pd.DataFrame:
+    if df.empty:
+        return pd.DataFrame(columns=[*keys, "price", "volume"])
+    d = df.assign(pv=df["price"] * df["qty"])
+    g = d.groupby(keys, as_index=False).agg(pv=("pv", "sum"), volume=("qty", "sum"))
+    g["price"] = g["pv"] / g["volume"]
+    return g[[*keys, "price", "volume"]]
+
+
+@cached
+def ime_monthly(session: Session) -> pd.DataFrame:
+    """product, ym, price (rial/t, volume-weighted), volume (t)."""
+    return _weighted(ime_trades(session), ["product", "ym"])
+
+
+@cached
+def ime_daily(session: Session) -> pd.DataFrame:
+    """product, jdate, gdate, price, volume per trade day."""
+    return _weighted(ime_trades(session), ["product", "jdate", "gdate"])
+
+
+def ime_last_week(session: Session, today: date | None = None) -> dict[str, tuple[float, str]]:
+    """product → (weighted price over the 7 days ending today, last trade day in that window)."""
+    today = today or date.today()
+    df = ime_trades(session)
+    if df.empty:
+        return {}
+    start = today - timedelta(days=6)
+    w = df[(df["gdate"] >= start) & (df["gdate"] <= today)]
+    out: dict[str, tuple[float, str]] = {}
+    for prod, g in w.groupby("product"):
+        out[prod] = (float((g["price"] * g["qty"]).sum() / g["qty"].sum()), str(g["jdate"].max()))
+    return out
+
+
+# --- Codal -------------------------------------------------------------------------
+
+@cached
+def company_rows(session: Session) -> pd.DataFrame:
+    """Resolved company_month rows with ticker, profile, tracked flag and product code."""
+    id2code, _ = product_maps(session)
+    rows = session.execute(select(
+        Company.ticker, Company.name_fa, Company.profile, Company.tracked,
+        CompanyMonth.raw_name, CompanyMonth.product_id, CompanyMonth.market,
+        CompanyMonth.jyear, CompanyMonth.jmonth, CompanyMonth.prod_qty, CompanyMonth.sales_qty,
+        CompanyMonth.sales_amount, CompanyMonth.letter_id)
+        .join(Company, Company.id == CompanyMonth.company_id)).all()
+    recs = [(t, n, pr, bool(tr), raw, id2code.get(pid), mk, ym(y, m), y, m, pq, sq, sa, lt)
+            for t, n, pr, tr, raw, pid, mk, y, m, pq, sq, sa, lt in rows]
+    return pd.DataFrame(recs, columns=["ticker", "name_fa", "profile", "tracked", "raw_name",
+                                       "product", "market", "ym", "jyear", "jmonth",
+                                       "prod_qty", "sales_qty", "amount", "letter_id"])
+
+
+def production_once(df: pd.DataFrame) -> pd.DataFrame:
+    """Production per ticker, product and month, each product row counted once.
+
+    A company-product row may repeat its production on both the domestic and the
+    export sales row; take the largest value per (ticker, raw_name, month) across
+    markets, then add up raw names that map to the same product.
+    """
+    d = df[df["product"].notna() & df["prod_qty"].notna()]
+    if d.empty:
+        return pd.DataFrame(columns=["ticker", "product", "ym", "prod_qty"])
+    per_row = d.groupby(["ticker", "raw_name", "product", "ym"], as_index=False)["prod_qty"].max()
+    return per_row.groupby(["ticker", "product", "ym"], as_index=False)["prod_qty"].sum()
+
+
+def _rate_frame(df: pd.DataFrame, keys: list[str]) -> pd.DataFrame:
+    d = df[(df["sales_qty"].fillna(0) > 0) & (df["amount"].fillna(0) > 0)]
+    if d.empty:
+        return pd.DataFrame(columns=[*keys, "amount", "qty", "price"])
+    g = d.groupby(keys, as_index=False).agg(amount=("amount", "sum"), qty=("sales_qty", "sum"))
+    g["price"] = g["amount"] * 1e6 / g["qty"]
+    return g
+
+
+@cached
+def codal_monthly(session: Session) -> pd.DataFrame:
+    """product, ym, price, volume from tracked companies' domestic sales."""
+    df = company_rows(session)
+    d = df[(df["tracked"]) & (df["market"] == "domestic") & df["product"].notna()]
+    g = _rate_frame(d, ["product", "ym"])
+    if g.empty:
+        return pd.DataFrame(columns=["product", "ym", "price", "volume"])
+    return g.rename(columns={"qty": "volume"})[["product", "ym", "price", "volume"]]
+
+
+@cached
+def khuzestan_billet(session: Session) -> list[dict]:
+    """Per month: domestic/export amount & qty, rates, blend, production, letter id."""
+    df = company_rows(session)
+    d = df[(df["ticker"] == KHUZESTAN) & (df["product"] == "billet")]
+    if d.empty:
+        return []
+    out: dict[str, dict] = {}
+    for (month, market), g in d.groupby(["ym", "market"]):
+        ok = g[(g["sales_qty"].fillna(0) > 0) & (g["amount"].fillna(0) > 0)]
+        row = out.setdefault(month, {"ym": month, "dom_amount": None, "dom_qty": None,
+                                     "exp_amount": None, "exp_qty": None, "letter_id": None})
+        if market in ("domestic", "export") and not ok.empty:
+            pre = "dom" if market == "domestic" else "exp"
+            row[f"{pre}_amount"] = float(ok["amount"].sum())
+            row[f"{pre}_qty"] = float(ok["sales_qty"].sum())
+        lt = g["letter_id"].dropna()
+        if not lt.empty and row["letter_id"] is None:
+            row["letter_id"] = int(lt.iloc[0])
+    prod = production_once(d)
+    prod_by = dict(zip(prod["ym"], prod["prod_qty"]))
+    rows = []
+    for month in sorted(out):
+        r = out[month]
+        dom = div(r["dom_amount"] * 1e6 if r["dom_amount"] else None, r["dom_qty"])
+        exp = div(r["exp_amount"] * 1e6 if r["exp_amount"] else None, r["exp_qty"])
+        amt = (r["dom_amount"] or 0) + (r["exp_amount"] or 0)
+        qty = (r["dom_qty"] or 0) + (r["exp_qty"] or 0)
+        blend = amt * 1e6 / qty if qty > 0 and amt > 0 else None
+        rows.append({**r, "domestic_rate": dom, "export_rate": exp, "blend_rate": blend,
+                     "prod_qty": num(prod_by.get(month))})
+    return rows
+
+
+def ref_billet(session: Session, ref: str) -> dict[str, float]:
+    """ym → reference billet price (rial/t)."""
+    if ref == "ime_billet":
+        df = ime_monthly(session)
+        d = df[df["product"] == "billet"]
+        return {m: float(p) for m, p in zip(d["ym"], d["price"])}
+    key = {"codal_domestic": "domestic_rate", "codal_export": "export_rate",
+           "codal_blend": "blend_rate"}[ref]
+    return {r["ym"]: r[key] for r in khuzestan_billet(session) if r[key] is not None}
+
+
+# --- bazaar / global ---------------------------------------------------------------
+
+@cached
+def obs_frame(session: Session, source: str) -> pd.DataFrame:
+    """Observations of one source with ex-VAT price in rial and in USD (None if no rate)."""
+    id2code, _ = product_maps(session)
+    fx = daily_fx(session, "free")
+    rows = session.execute(select(PriceObs.product_id, PriceObs.gdate, PriceObs.jyear,
+                                  PriceObs.jmonth, PriceObs.price, PriceObs.currency,
+                                  PriceObs.basis).where(PriceObs.source == source,
+                                                        PriceObs.price > 0)).all()
+    jcache: dict[date, str] = {}
+    recs = []
+    for pid, g, y, m, price, cur, basis in rows:
+        if pid not in id2code:
+            continue
+        p = float(price)
+        if basis == "inc_vat":
+            p = p / (1 + vat_rate(int(y)))
+        rate = fx.on(g)
+        if (cur or "IRR").upper() == "USD":
+            usd, rial = p, (p * rate if rate else None)
+        else:
+            rial, usd = p, (p / rate if rate else None)
+        jd = jcache.get(g) or jcache.setdefault(g, jdate_str(g))
+        recs.append((id2code[pid], g, jd, ym(y, m), rial, usd))
+    return pd.DataFrame(recs, columns=["product", "gdate", "jdate", "ym", "rial", "usd"])
+
+
+def obs_agg(session: Session, source: str, unit: str, grain: str) -> pd.DataFrame:
+    df = obs_frame(session, source)
+    keys = ["product", "ym"] if grain == "month" else ["product", "jdate", "gdate"]
+    if df.empty:
+        return pd.DataFrame(columns=[*keys, "price"])
+    g = df.groupby(keys, as_index=False)[unit].mean()
+    return g.rename(columns={unit: "price"})
+
+
+# --- unified -----------------------------------------------------------------------
+
+@cached
+def monthly_prices(session: Session, source: str) -> dict[str, dict[str, float]]:
+    """product → {ym: rial/t} for a source."""
+    if source == "ime":
+        df = ime_monthly(session)
+    elif source == "codal":
+        df = codal_monthly(session)
+    else:
+        df = obs_agg(session, source, "rial", "month")
+    out: dict[str, dict[str, float]] = {}
+    for p, m, v in zip(df["product"], df["ym"], df["price"]):
+        if v is not None and not pd.isna(v):
+            out.setdefault(p, {})[m] = float(v)
+    return out
+
+
+@cached
+def monthly_volumes(session: Session, source: str) -> dict[str, dict[str, float]]:
+    if source == "ime":
+        df = ime_monthly(session)
+    elif source == "codal":
+        df = codal_monthly(session)
+    else:
+        return {}
+    out: dict[str, dict[str, float]] = {}
+    for p, m, v in zip(df["product"], df["ym"], df["volume"]):
+        out.setdefault(p, {})[m] = float(v)
+    return out
+
+
+def to_unit_monthly(values: dict[str, float | None], unit: str,
+                    fxm: dict[str, float]) -> dict[str, float | None]:
+    if unit == "rial":
+        return dict(values)
+    return {m: div(v, fxm.get(m)) for m, v in values.items()}
+
+
+def _round_price(v: float | None, unit: str) -> float | None:
+    return num(v, 0 if unit == "rial" else 2)
+
+
+@cached
+def price_series(session: Session, products: tuple[str, ...], source: str, unit: str,
+                 grain: str, frm: str | None, to: str | None) -> dict:
+    """Response of ``GET /api/series/prices``."""
+    _, by_code = product_maps(session)
+    codes = list(products) or list(by_code)
+    if grain == "day" and source == "codal":
+        grain = "month"  # Codal is monthly only
+    series = []
+    if grain == "month":
+        if source in ("bazaar", "global"):
+            df = obs_agg(session, source, unit, "month")
+            data = {}
+            for p, m, v in zip(df["product"], df["ym"], df["price"]):
+                data.setdefault(p, {})[m] = float(v) if not pd.isna(v) else None
+            vols: dict[str, dict[str, float]] = {}
+        else:
+            fxm = fx_monthly(session, "free")
+            data = {p: to_unit_monthly(v, unit, fxm)
+                    for p, v in monthly_prices(session, source).items()}
+            vols = monthly_volumes(session, source)
+        months = [m for c in codes for m in data.get(c, {})]
+        x = grid_for(months, frm, to)
+        for c in codes:
+            d, vv = data.get(c, {}), vols.get(c, {})
+            series.append({"key": c, "name_fa": by_code[c]["name_fa"],
+                           "data": [_round_price(d.get(m), unit) for m in x],
+                           "volume": [num(vv.get(m), 1) for m in x]})
+    else:
+        if source == "ime":
+            df = ime_daily(session)
+            if unit == "usd" and not df.empty:
+                fx = daily_fx(session, "free")
+                df = df.assign(price=[div(p, fx.on(g)) for p, g in zip(df["price"], df["gdate"])])
+            has_vol = True
+        else:
+            df = obs_agg(session, source, unit, "day")
+            has_vol = False
+        df = df[df["product"].isin(codes)] if not df.empty else df
+        if not df.empty:
+            jm = df["jdate"].str.slice(0, 7)
+            if frm:
+                df = df[jm >= frm]
+                jm = df["jdate"].str.slice(0, 7)
+            if to:
+                df = df[jm <= to]
+        x = sorted(set(df["jdate"])) if not df.empty else []
+        for c in codes:
+            sub = df[df["product"] == c] if not df.empty else df
+            pd_ = dict(zip(sub["jdate"], sub["price"])) if not sub.empty else {}
+            vd = dict(zip(sub["jdate"], sub["volume"])) if has_vol and not sub.empty else {}
+            series.append({"key": c, "name_fa": by_code[c]["name_fa"],
+                           "data": [_round_price(pd_.get(d), unit) for d in x],
+                           "volume": [num(vd.get(d), 1) for d in x]})
+    return {"x": x, "unit": unit, "grain": grain, "series": series}
+
+
+def data_months(session: Session) -> list[str]:
+    """Every month with any price data (for the meta month range)."""
+    months: set[str] = set()
+    for src in SOURCES:
+        for v in monthly_prices(session, src).values():
+            months.update(v)
+    return sorted(months)
