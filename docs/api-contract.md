@@ -15,6 +15,7 @@ Shared between the backend API and the frontend. Change it here first, then in c
 - Every field ending in `_pct` is a percentage (3.1 means 3.1%). This includes `change_pct`, `margin_pct`, `gap_pct`, `share_pct`, `min_pct`, `max_pct`. Ratio values (`ratio_to_ref`, ratio series, the matrix) are plain fractions (0.22 = 22%).
 - Every series endpoint accepts optional `from` and `to` (Jalali months). An empty or missing `products` parameter means all products.
 - Units: prices and rates are rial per ton (or USD per ton). Codal `amount` fields are million rial. Codal energy: electricity quantity in MWh and rate in rial per MWh, gas and water quantity in m³ and rate in rial per m³. Tonnages (production, sales, balance figures, volumes) are tons.
+- **Fallback prices for chain links.** Spreads and margins (`/api/overview` `links`, `/api/margins`) take every input and output price from the chosen `source`. A product that has **no price at all in that source in the 12 months ending at the month being computed** is priced, for that month, from the first other source that has a price for that month, in the order `ime`, `codal`, `bazaar`, `global`. A product the chosen source does cover keeps its gaps (a month without trades is not patched from another source). Every use of a fallback is reported in a `fallback` array (see below); the node prices, price series and ratios are never substituted.
 - `parse_status` values: `pending`, `parsed`, `needs_review`, `failed`, `deferred`.
 - Admin list endpoints return arrays of rows that always carry an integer `id` (links are keyed by `code`).
 
@@ -55,9 +56,12 @@ Shared between the backend API and the frontend. Change it here first, then in c
   "links": [{"code": "pellet_to_dri", "name_fa": "احیا مستقیم", "output": "dri",
              "inputs": [{"product": "pellet", "tons_per_ton": 1.45}],
              "spread": 150000000, "energy_cost": 45000000, "margin": 105000000, "margin_pct": 24.0,
-             "ym": "1405/08"}]
+             "ym": "1405/08", "fallback": [{"product": "scrap", "source": "bazaar"}],
+             "missing": []}]
 }
 ```
+`links[].fallback` lists the products of that link priced from another source in month `ym` (empty array when none). `links[].missing` lists the product codes (inputs or output) that have no usable price in the latest complete month when the link has no spread at all (`ym` null); empty otherwise.
+
 `price` is the latest complete month's value for the chosen source; `change_pct` is versus the previous month; `official` is `null` when no official ratio applies.
 
 ## Series
@@ -84,11 +88,14 @@ Shared between the backend API and the frontend. Change it here first, then in c
 {
   "x": ["1404/01", "..."], "unit": "rial", "method": "norm",
   "links": [{"code": "pellet_to_dri", "name_fa": "احیا مستقیم", "output": "dri",
-             "spread": [], "energy": [], "margin": [], "margin_pct": []}],
+             "spread": [], "energy": [], "margin": [], "margin_pct": [],
+             "fallback": [{"product": "scrap", "source": "bazaar", "months": 14}]}],
   "calibration": [{"ticker": "فخوز", "name_fa": "فولاد خوزستان", "ym": "1405/08", "k": 1.12, "flag": false}],
   "caveats": ["..."]
 }
 ```
+`links[].fallback` lists, per product priced from another source, how many months of the returned range used it (empty array when none).
+
 `calibration` is filled for `method=actual` (actual energy cost ÷ norm-implied cost for integrated companies; `flag` true outside 0.7–1.4).
 
 ## Production vs consumption
@@ -125,7 +132,8 @@ Shared between the backend API and the frontend. Change it here first, then in c
 - `GET /api/admin/national-stats?product=&year=` → `[{"id": 1, "product": "billet", "year": 1404, "month": 8, "measure": "production", "cumulative_value": 12345, "status": "draft", "source_note": "..."}]`
 - `POST /api/admin/national-stats` `[{product, year, month, measure, cumulative_value, source_note}]` (upsert as draft)
 - `POST /api/admin/national-stats/upload` multipart file (`.xlsx` or `.csv`, columns: product, year, month, measure, cumulative_value, source_note) → `{rows: n, errors: [...]}`
+- `GET /api/admin/national-stats/template` → an `.xlsx` file (`Content-Disposition: attachment`) with a data sheet holding the upload columns as its header row and a guide sheet (Persian) listing each column, the accepted product codes with their Persian names and the accepted measures. Uploading the unchanged template gives `{rows: 0, errors: []}`.
 - `POST /api/admin/national-stats/approve` `{ids: [...]}`; `POST /api/admin/national-stats/unapprove` `{ids: [...]}` (back to draft); `DELETE /api/admin/national-stats/{id}`. Only approved rows appear in `/api/balance`.
-- `GET /api/admin/prices?source=bazaar|global&product=` → `[{"id": 1, "product": "rebar", "source": "bazaar", "date": "1405/09/12", "price": 950000000, "currency": "IRR", "basis": "inc_vat", "location": "اصفهان", "note": null}]` (`currency` is `IRR` or `USD`, `basis` is `ex_vat` or `inc_vat`); `POST /api/admin/prices` (array of the same fields without `id`; upsert on product + source + location + date); `DELETE /api/admin/prices/{id}`; `POST /api/admin/prices/upload` multipart (`.xlsx`/`.csv` with those columns) → `{rows: n, errors: [...]}`
+- `GET /api/admin/prices?source=bazaar|global&product=` → `[{"id": 1, "product": "rebar", "source": "bazaar", "date": "1405/09/12", "price": 950000000, "currency": "IRR", "basis": "inc_vat", "location": "اصفهان", "note": null}]` (`currency` is `IRR` or `USD`, `basis` is `ex_vat` or `inc_vat`); `POST /api/admin/prices` (array of the same fields without `id`; upsert on product + source + location + date); `DELETE /api/admin/prices/{id}`; `POST /api/admin/prices/upload` multipart (`.xlsx`/`.csv` with those columns) → `{rows: n, errors: [...]}`; `GET /api/admin/prices/template` → an `.xlsx` template built the same way (data sheet + Persian guide sheet with product codes, `source`, `currency` and `basis` values)
 - `GET /api/admin/collector-runs?limit=50` → `[{"collector": "ime", "window": "1405/09/01-1405/09/14", "status": "ok", "rows": 312, "error": null, "started_at": "...", "finished_at": "..."}]`
 - `GET /api/admin/users` → `[{"id": 1, "username": "...", "role": "editor", "active": true}]`, `POST /api/admin/users` `{username, password, role}`, `PUT /api/admin/users/{id}` `{role, active, password?}`
