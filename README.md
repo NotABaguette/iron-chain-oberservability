@@ -258,7 +258,7 @@ unchanged.
 - systemd (for the services), nginx (for HTTPS), GNU tar; `rsync` is optional (backups then
   hard-link unchanged raw files instead of copying them).
 - Outbound HTTPS from the server to `api.tgju.org`, `www.ime.co.ir`, `search.codal.ir`,
-  `codal.ir` for collection. Nothing else is downloaded at install or run time.
+  `www.codal.ir` for collection. Nothing else is downloaded at install or run time.
 
 ### Building the bundle (on a machine with internet)
 
@@ -372,7 +372,7 @@ cd /opt/orechain
 sudo -u orechain cp backups/<stamp>/app.db data/app.db
 sudo rm -f data/app.db-wal data/app.db-shm
 sudo -u orechain cp -a backups/<stamp>/raw/. data/raw/          # content-addressed: merging is fine
-sudo -u orechain cp backups/<stamp>/*_state.json data/ 2>/dev/null || true
+sudo -u orechain sh -c 'cp backups/<stamp>/*_state.json data/' || true   # state files, if the backup has them
 sudo -u orechain backend/.venv/bin/python scripts/sqlite_backup.py --check data/app.db
 (cd backend && sudo -u orechain .venv/bin/python -m orechain db init)   # older backup -> current schema
 sudo systemctl start orechain-web orechain-scheduler

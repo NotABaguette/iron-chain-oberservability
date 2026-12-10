@@ -19,6 +19,7 @@ Read these first:
 - Network collection uses plain, honest requests (User-Agent `orechain-monitor/0.1`). **Never imitate a browser or work around a block, rate limit or captcha.** If a source refuses, stop and tell the owner.
 - No commits or pushes unless the owner asks. (A cloud session commits and pushes to its own assigned branch only, because its machine is temporary.)
 - **`data/app.db` and `data/raw` are tracked in git** (the snapshot for the handoff), and the owner's PC has its live database at the same path. Never run tests, the app or scripts against the tracked `data/` in a checkout you commit from, and never commit a changed `data/`: set `ORECHAIN_DATA_DIR` to a copy.
+- The repository uses SHA-256 object ids. `git clone` handles that by itself; anything that runs `git init` and then fetches must pass `--object-format=sha256`. `actions/checkout` cannot fetch it, so the workflows check out by hand.
 - Line endings are mixed: many files were written on Windows with CRLF. Keep each file's existing endings (a tool that rewrites a whole file turns a small change into a full-file diff). `.gitattributes` forces LF only for shell scripts and systemd units.
 
 Owner's decisions of 2026-12-09: host on a server inside Iran; show national statistics and the Codal sum of listed producers side by side; prices from IME, open market and global benchmarks, open market by form or Excel first; the Codal billet rate as the company prints it; energy margin from gas and electricity; Persian, right-to-left, Jalali.
@@ -33,7 +34,7 @@ Owner's decisions of 2026-12-09: host on a server inside Iran; show national sta
 | Frontend | On the real API. Every page, every admin write action, viewer restrictions and deep links were exercised in a browser against a copy of the snapshot: no console errors, no failed requests, no request to any other host |
 | Scheduler | Reviewed for Linux and fixed (clean stop on SIGTERM, stale lock with a reused PID, Tehran time on servers with an old time-zone database) |
 | Windows scripts, `wheels/` | As pushed on 2026-12-06; not re-tested (the cloud session runs Linux) |
-| Linux server kit (`scripts/linux`, `deploy/`, CI) | New; see `README.md`. The systemd units have not been started under a real systemd |
+| Linux server kit (`scripts/linux`, `deploy/`, CI) | New; see `README.md`. Offline install from the bundle tried in a clean folder with the network cut off; the units have not been started on a real server |
 
 Test suite: 177 passed on Linux (from `backend/`: `.venv/bin/python -X utf8 -m pytest tests -q`). Frontend: `npm run typecheck`, `npm run smoke`, `npm run build` clean.
 
@@ -106,4 +107,4 @@ Re-checked on the snapshot on 2026-12-10 after the changes above.
 9. Unmapped IME names: mixed baskets («سبد میلگرد و تیرآهن», «سبد مخلوط») and rails.
 10. Margins and price tables include the current, unfinished month (a partial month's trades); the overview uses the last complete month.
 11. There is no endpoint to delete a user (only deactivate).
-12. Not verified anywhere yet: the systemd units under a real systemd, the Windows scripts after these changes, PostgreSQL.
+12. Not verified yet: the systemd units started on a real server (they pass `systemd-analyze verify`, and the offline install, web server, scheduler status and backup were run by hand from a freshly built bundle), nginx with the sample site, the Windows scripts after these changes, PostgreSQL.
