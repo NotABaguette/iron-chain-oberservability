@@ -13,20 +13,21 @@
 
 ## ۱. نصب از بسته (بدون اینترنت)
 
-پیش‌نیاز: لینوکس x86_64 با glibc نسخه ۲٫۲۸ یا بالاتر و پایتون ۳٫۱۲. پیشنهاد: Ubuntu 24.04.
+پیش‌نیاز: لینوکس x86_64 با glibc نسخه ۲٫۲۸ یا بالاتر و پایتون ۳٫۱۲، ۳٫۱۳ یا ۳٫۱۴. هر بسته برای یکی از این نسخه‌ها ساخته شده است (`py312`، `py313` یا `py314` در نام فایل): بسته‌ای را بردارید که با خروجی `python3 --version` روی سرور جور است.
 
 ```bash
-sudo apt install python3.12 python3.12-venv nginx rsync      # Ubuntu 24.04
+python3 --version                                            # نسخهٔ پایتون سرور
+sudo apt install python3 python3-venv nginx rsync unzip      # Ubuntu / Debian
 # RHEL / Rocky / Alma 8 یا 9:  sudo dnf install python3.12 nginx rsync
 ```
 
-فایل بسته (`orechain-<نسخه>-linux-x86_64.tar.gz`) و فایل `.sha256` آن را روی سرور بیاورید:
+فایل بسته (مثلاً `orechain-<نسخه>-py314-linux-x86_64.tar.gz`) و فایل `.sha256` آن را روی سرور بیاورید:
 
 ```bash
-sha256sum -c orechain-<نسخه>-linux-x86_64.tar.gz.sha256
+sha256sum -c orechain-<نسخه>-py314-linux-x86_64.tar.gz.sha256
 sudo useradd --system --user-group --home-dir /opt/orechain --shell /usr/sbin/nologin orechain
 sudo mkdir -p /opt/orechain
-sudo tar -xzf orechain-<نسخه>-linux-x86_64.tar.gz -C /opt/orechain --strip-components=1
+sudo tar -xzf orechain-<نسخه>-py314-linux-x86_64.tar.gz -C /opt/orechain --strip-components=1
 sudo chown -R orechain:orechain /opt/orechain
 cd /opt/orechain
 sudo -u orechain scripts/linux/setup.sh
@@ -138,8 +139,8 @@ sudo systemctl start orechain-web orechain-scheduler
 ```bash
 sudo systemctl stop orechain-web orechain-scheduler
 sudo systemctl start orechain-backup.service
-sha256sum -c orechain-<نسخه تازه>-linux-x86_64.tar.gz.sha256
-sudo tar -xzf orechain-<نسخه تازه>-linux-x86_64.tar.gz -C /opt/orechain --strip-components=1
+sha256sum -c orechain-<نسخه تازه>-py314-linux-x86_64.tar.gz.sha256
+sudo tar -xzf orechain-<نسخه تازه>-py314-linux-x86_64.tar.gz -C /opt/orechain --strip-components=1
 sudo chown -R orechain:orechain /opt/orechain
 cd /opt/orechain && sudo -u orechain scripts/linux/setup.sh
 sudo systemctl start orechain-web orechain-scheduler

@@ -243,18 +243,20 @@ changing dependencies (from `backend\`):
 
 The production server (inside Iran) is expected to be Linux, possibly without reliable access
 to PyPI, npm or Docker Hub. The Linux path therefore ships everything in one tarball built on a
-machine that does have internet; the server only needs Python 3.12. The Windows path above is
-unchanged.
+machine that does have internet; the server only needs Python 3.12, 3.13 or 3.14 (whichever its
+Linux ships). The Windows path above is unchanged.
 
 ### Prerequisites on the server
 
-- Linux x86_64 with **glibc 2.28 or newer** and **CPython 3.12** with the `venv` module.
-  The wheels need glibc ≥ 2.27 (numpy, pandas); in practice:
-  - Ubuntu 24.04 LTS: `sudo apt install python3.12 python3.12-venv` (from the distro or a local
-    mirror) — recommended.
+- Linux x86_64 with **glibc 2.28 or newer** and **CPython 3.12, 3.13 or 3.14** with the `venv`
+  module. Each bundle is built for one of these (`py312`, `py313`, `py314` in its file name):
+  take the one matching `python3 --version` on the server. The wheels need glibc ≥ 2.27
+  (numpy, pandas). For example:
+  - Ubuntu 24.04 (3.12), Debian 13 (3.13), Ubuntu 25.10/26.04 (3.14):
+    `sudo apt install python3 python3-venv`.
   - RHEL / Rocky / AlmaLinux 8.10+ or 9.4+: `sudo dnf install python3.12`.
-  - Debian 12/13 and Ubuntu 22.04 do not ship Python 3.12; use another distro or bring a
-    3.12 build and pass `--python /path/to/python3.12` to `setup.sh`.
+  - Debian 12 and Ubuntu 22.04 ship an older Python; bring a 3.12–3.14 build and pass
+    `--python /path/to/python3.X` to `setup.sh`.
 - systemd (for the services), nginx (for HTTPS), GNU tar; `rsync` is optional (backups then
   hard-link unchanged raw files instead of copying them).
 - Outbound HTTPS from the server to `api.tgju.org`, `www.ime.co.ir`, `search.codal.ir`,
@@ -267,8 +269,8 @@ if the frontend changed, Node.js. From the project root:
 
 ```bash
 (cd frontend && npm ci && npm run build)   # only if frontend/dist is out of date
-scripts/linux/build_wheels.sh              # -> wheels-linux/ (≈39 MB, manylinux, cp312)
-scripts/linux/make_bundle.sh               # -> bundle/orechain-<version>-linux-x86_64.tar.gz + .sha256
+scripts/linux/build_wheels.sh --python-version 3.14   # -> wheels-linux/ (≈39 MB, manylinux, cp314)
+scripts/linux/make_bundle.sh               # -> bundle/orechain-<version>-py314-linux-x86_64.tar.gz + .sha256
 ```
 
 The tarball (≈39 MB) holds the backend, `seeds/`, `frontend/dist`, `scripts/`, `deploy/`,
@@ -277,12 +279,14 @@ The tarball (≈39 MB) holds the backend, `seeds/`, `frontend/dist`, `scripts/`,
 packs `app.db`, `raw/` and the state files as `data/` — point it at a backup folder
 (`backups/<stamp>`, made by `backup.sh` or `backup.ps1`), which is always consistent; it refuses
 a live database whose `app.db-wal` is not empty. The GitHub workflow "Release bundle" builds the
-same tarball on a tag `v*`, by hand, and whenever the packaging files change (`scripts/linux/`,
-`deploy/`, the Linux lock file, the workflow itself); it test-installs it offline and keeps it as a
-downloadable artifact for 30 days.
+same tarball for Python 3.12, 3.13 and 3.14 on a tag `v*`, by hand, and whenever the packaging
+files change (`scripts/linux/`, `deploy/`, the Linux lock file, the workflow itself). Each is
+installed offline on its Python, started, and the test suite runs inside it; the bundles are kept
+as artifacts `orechain-linux-x86_64-py312` / `-py313` / `-py314` for 30 days.
 
 `wheels-linux/` and `bundle/` are not committed. After changing `backend/requirements.txt`,
-regenerate the Linux lock in a clean Python 3.12 venv:
+regenerate the Linux lock in a clean Python 3.12 venv (the oldest supported version; CI then
+checks the same pins on 3.13 and 3.14):
 `pip install -r backend/requirements.txt && pip freeze --exclude pip` into
 `backend/requirements.lock.linux.txt` (keep its header), then rebuild the wheels.
 
@@ -291,16 +295,18 @@ regenerate the Linux lock in a clean Python 3.12 venv:
 Copy the tarball and its `.sha256` to the server (scp, USB), then:
 
 ```bash
-sha256sum -c orechain-<version>-linux-x86_64.tar.gz.sha256
+sha256sum -c orechain-<version>-py314-linux-x86_64.tar.gz.sha256
 sudo useradd --system --user-group --home-dir /opt/orechain --shell /usr/sbin/nologin orechain
 sudo mkdir -p /opt/orechain
-sudo tar -xzf orechain-<version>-linux-x86_64.tar.gz -C /opt/orechain --strip-components=1
+sudo tar -xzf orechain-<version>-py314-linux-x86_64.tar.gz -C /opt/orechain --strip-components=1
 sudo chown -R orechain:orechain /opt/orechain
 cd /opt/orechain
 sudo -u orechain scripts/linux/setup.sh          # offline: pip --no-index from wheels-linux/
 ```
 
-`setup.sh` creates `backend/.venv` with `python3.12`, installs `requirements.lock.linux.txt`
+`setup.sh` creates `backend/.venv` with the Python the bundle was built for (`python3.X`, or
+`python3` if that is the same version; it stops with a clear message if the server has another
+version), installs `requirements.lock.linux.txt`
 from `wheels-linux/` (or from PyPI if that folder is missing; `--online` forces PyPI), copies
 `.env.example` to `.env` (mode 600) if missing, and runs `db init` and `db seed`. It is safe to
 run again. Then review `/opt/orechain/.env`: keep `ORECHAIN_HOST=127.0.0.1` and

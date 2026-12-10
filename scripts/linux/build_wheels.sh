@@ -1,16 +1,21 @@
 #!/usr/bin/env bash
 # Download the wheels of backend/requirements.lock.linux.txt into wheels-linux/, for an
-# offline install on a Linux x86_64 server with CPython 3.12. Needs internet (PyPI) on the
-# machine that runs it; that machine may be any OS/Python with pip >= 22.
+# offline install on a Linux x86_64 server with CPython 3.12, 3.13 or 3.14 (one version per
+# run). Needs internet (PyPI) on the machine that runs it; that machine may be any OS/Python
+# with pip >= 22.
 #
-#   scripts/linux/build_wheels.sh [--glibc 2.17] [--dest DIR] [--python PY]
+#   scripts/linux/build_wheels.sh [--python-version 3.14] [--glibc 2.17] [--dest DIR] [--python PY]
+#
+#   --python-version X.Y  Python of the server (default 3.12; check with "python3 --version"
+#                 there). Written to wheels-linux/PYTHON_VERSION; setup.sh and make_bundle.sh
+#                 read it from there.
 #
 #   --glibc X.Y   oldest glibc the server may have (default 2.28). pip picks, per
 #                 package, the wheel for the newest manylinux tag that is <= X.Y; the
 #                 script fails if a package has no such wheel. The glibc the downloaded
 #                 set really needs is printed at the end and written to wheels-linux/TARGET.txt.
 #   --dest DIR    output folder (default <root>/wheels-linux); its old *.whl are replaced
-#   --python PY   interpreter whose pip is used (default python3.12, else python3)
+#   --python PY   interpreter whose pip is used for downloading (default python3)
 #
 # Binary wheels only (--only-binary=:all:): nothing is compiled on the server.
 # The folder is not committed (see .gitignore); ship it inside the bundle (make_bundle.sh).
@@ -19,10 +24,13 @@ set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
 
 GLIBC="2.28"
+PYVER="3.12"
 DEST="$ROOT/wheels-linux"
 PY="${PYTHON:-}"
 while [[ $# -gt 0 ]]; do
     case "$1" in
+        --python-version) [[ $# -ge 2 ]] || die "--python-version needs a value"; PYVER="$2"; shift ;;
+        --python-version=*) PYVER="${1#*=}" ;;
         --glibc) [[ $# -ge 2 ]] || die "--glibc needs a value"; GLIBC="$2"; shift ;;
         --glibc=*) GLIBC="${1#*=}" ;;
         --dest) [[ $# -ge 2 ]] || die "--dest needs a value"; DEST="$2"; shift ;;
@@ -35,9 +43,12 @@ while [[ $# -gt 0 ]]; do
     shift
 done
 [[ "$GLIBC" =~ ^2\.[0-9]+$ && "${GLIBC#2.}" -ge 17 ]] || die "--glibc must look like 2.28 (2.17 or newer), got: $GLIBC"
-if [[ -z "$PY" ]]; then
-    if command -v python3.12 >/dev/null 2>&1; then PY=python3.12; else PY=python3; fi
-fi
+case "$PYVER" in
+    3.12|3.13|3.14) ;;
+    *) die "--python-version must be 3.12, 3.13 or 3.14, got: $PYVER" ;;
+esac
+CPTAG="cp${PYVER/./}"
+PY="${PY:-python3}"
 command -v "$PY" >/dev/null 2>&1 || die "Python not found: $PY"
 "$PY" -m pip --version >/dev/null 2>&1 || die "$PY has no pip"
 
@@ -53,13 +64,13 @@ plat_args+=(--platform manylinux2014_x86_64 --platform manylinux2010_x86_64 --pl
 tmp="$(mktemp -d "${TMPDIR:-/tmp}/orechain-wheels.XXXXXX")"
 trap 'rm -rf "$tmp"' EXIT
 
-info "downloading wheels for manylinux glibc <= $GLIBC, x86_64, cp312 from $(basename "$LOCK")"
+info "downloading wheels for manylinux glibc <= $GLIBC, x86_64, $CPTAG (Python $PYVER) from $(basename "$LOCK")"
 PIP_DISABLE_PIP_VERSION_CHECK=1 "$PY" -m pip download \
     --only-binary=:all: \
     "${plat_args[@]}" \
-    --python-version 3.12 --implementation cp --abi cp312 \
+    --python-version "$PYVER" --implementation cp --abi "$CPTAG" \
     --dest "$tmp" -r "$LOCK" \
-    || die "pip download failed: no internet, or a locked package has no wheel for glibc <= $GLIBC (raise --glibc, or pin an older version in requirements.txt and regenerate the lock)"
+    || die "pip download failed: no internet, or a locked package has no wheel for Python $PYVER and glibc <= $GLIBC (raise --glibc, or pin another version in requirements.txt and regenerate the lock)"
 
 # Every pinned requirement must have exactly its wheel.
 missing=0
@@ -103,12 +114,13 @@ mkdir -p "$DEST"
 find "$DEST" -maxdepth 1 -type f -name '*.whl' -delete
 mv "$tmp"/*.whl "$DEST"/
 (cd "$DEST" && sha256sum -- *.whl >SHA256SUMS)
+printf '%s\n' "$PYVER" >"$DEST/PYTHON_VERSION"
 cat >"$DEST/TARGET.txt" <<EOF
-Wheels for Linux x86_64, CPython 3.12 (cp312), glibc >= 2.$need.
+Wheels for Linux x86_64, CPython $PYVER ($CPTAG), glibc >= 2.$need.
 Lock: backend/requirements.lock.linux.txt
 Built: $(date -u +%Y-%m-%dT%H:%M:%SZ) with --glibc $GLIBC
 Check after copying: (cd wheels-linux && sha256sum -c SHA256SUMS)
 EOF
 count="$(find "$DEST" -maxdepth 1 -name '*.whl' | wc -l)"
 info "wheels: $count files in $DEST ($(du -sh "$DEST" | cut -f1))"
-info "minimum glibc on the server: 2.$need"
+info "server needs: Python $PYVER, glibc 2.$need or newer"

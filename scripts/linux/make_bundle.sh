@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Build one self-contained tarball for a Linux x86_64 server without internet:
-#   <output>/orechain-<version>-linux-x86_64.tar.gz  (+ .sha256)
+#   <output>/orechain-<version>-py<XY>-linux-x86_64.tar.gz  (+ .sha256)
+# where py<XY> is the server Python the wheels were built for (build_wheels.sh --python-version).
 #
 #   scripts/linux/make_bundle.sh [--version V] [--output DIR] [--with-data [--data-dir DIR]]
 #
@@ -50,6 +51,10 @@ tar --version 2>/dev/null | grep -q 'GNU tar' || die "GNU tar is required (--tra
 compgen -G "$ROOT/wheels-linux/*.whl" >/dev/null \
     || die "wheels-linux/ is empty - run scripts/linux/build_wheels.sh first"
 [[ -f "$BACKEND/requirements.lock.linux.txt" ]] || die "backend/requirements.lock.linux.txt missing"
+[[ -f "$ROOT/wheels-linux/PYTHON_VERSION" ]] \
+    || die "wheels-linux/PYTHON_VERSION missing - rebuild the wheels with scripts/linux/build_wheels.sh --python-version X.Y"
+PYVER="$(tr -d '[:space:]' <"$ROOT/wheels-linux/PYTHON_VERSION")"
+[[ "$PYVER" =~ ^3\.[0-9]+$ ]] || die "wheels-linux/PYTHON_VERSION is not a Python version: $PYVER"
 if [[ -f "$ROOT/wheels-linux/SHA256SUMS" ]]; then
     (cd "$ROOT/wheels-linux" && sha256sum --quiet -c SHA256SUMS) \
         || die "wheels-linux/ does not match its SHA256SUMS - rebuild it"
@@ -72,7 +77,7 @@ if [[ $WITH_DATA -eq 1 ]]; then
 fi
 
 top="orechain-$VERSION"
-name="$top-linux-x86_64.tar.gz"
+name="$top-py${PYVER/./}-linux-x86_64.tar.gz"
 mkdir -p "$OUTPUT"
 OUTPUT="$(cd "$OUTPUT" && pwd -P)"
 case "$OUTPUT/" in
@@ -90,10 +95,10 @@ if command -v git >/dev/null 2>&1 && git -C "$ROOT" rev-parse --git-dir >/dev/nu
         commit="$commit (with uncommitted changes)"
     fi
 fi
-glibc_line="$(head -n 1 "$ROOT/wheels-linux/TARGET.txt" 2>/dev/null || echo 'Wheels for Linux x86_64, CPython 3.12.')"
+glibc_line="$(head -n 1 "$ROOT/wheels-linux/TARGET.txt" 2>/dev/null || echo "Wheels for Linux x86_64, CPython $PYVER.")"
 mkdir -p "$tmp/info"
 cat >"$tmp/info/BUNDLE_INFO.txt" <<EOF
-orechain $VERSION - Linux x86_64 bundle
+orechain $VERSION - Linux x86_64 bundle for Python $PYVER
 Built: $(date -u +%Y-%m-%dT%H:%M:%SZ)
 Commit: $commit
 $glibc_line

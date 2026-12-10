@@ -13,9 +13,14 @@ concurrency:
 
 jobs:
   backend:
-    name: Backend tests (Python 3.12)
+    # The exact pinned packages that ship in the Linux bundle, on every supported Python.
+    name: Backend tests (Python ${{ matrix.python }})
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.12", "3.13", "3.14"]
     steps:
       # actions/checkout cannot fetch this repository (it uses SHA-256 object ids), so the
       # commit is fetched by hand. The token is read-only and is not stored in the checkout.
@@ -32,11 +37,11 @@ jobs:
           git checkout -q --detach FETCH_HEAD
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
+          python-version: ${{ matrix.python }}
           cache: pip
-          cache-dependency-path: backend/requirements.txt
+          cache-dependency-path: backend/requirements.lock.linux.txt
       - name: Install dependencies
-        run: python -m pip install -r backend/requirements.txt
+        run: python -m pip install -r backend/requirements.lock.linux.txt
       - name: Run tests
         working-directory: backend
         run: python -m pytest -q

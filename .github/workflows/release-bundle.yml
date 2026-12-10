@@ -24,8 +24,15 @@ concurrency:
 
 jobs:
   bundle:
+    # One bundle per server Python; each is installed offline on that Python, started, and its
+    # test suite run inside the installed copy.
+    name: Bundle for Python ${{ matrix.python }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.12", "3.13", "3.14"]
     steps:
       # actions/checkout cannot fetch this repository (it uses SHA-256 object ids), so the
       # commit is fetched by hand. The token is read-only and is not stored in the checkout.
@@ -42,7 +49,7 @@ jobs:
           git checkout -q --detach FETCH_HEAD
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
+          python-version: ${{ matrix.python }}
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
@@ -54,7 +61,7 @@ jobs:
           npm ci
           npm run build
       - name: Download Linux wheels
-        run: bash scripts/linux/build_wheels.sh --python python3.12
+        run: bash scripts/linux/build_wheels.sh --python-version "${{ matrix.python }}" --python python
       - name: Make bundle
         run: |
           if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then
@@ -63,16 +70,27 @@ jobs:
             version="$(sed -n 's/^version *= *"\(.*\)"/\1/p' backend/pyproject.toml)-g${GITHUB_SHA::7}"
           fi
           bash scripts/linux/make_bundle.sh --version "$version" --output bundle
-      - name: Smoke test (offline install from the bundle)
+      - name: Smoke test (offline install, web server, tests inside the bundle)
+        env:
+          PIP_NO_INDEX: "1"
         run: |
-          mkdir -p "$RUNNER_TEMP/x" "$RUNNER_TEMP/data"
+          mkdir -p "$RUNNER_TEMP/x" "$RUNNER_TEMP/data" "$RUNNER_TEMP/testdata"
           tar -xzf bundle/*.tar.gz -C "$RUNNER_TEMP/x"
           cd "$RUNNER_TEMP"/x/orechain-*
-          PIP_NO_INDEX=1 ORECHAIN_DATA_DIR="$RUNNER_TEMP/data" bash scripts/linux/setup.sh
-          ORECHAIN_DATA_DIR="$RUNNER_TEMP/data" bash scripts/linux/run_scheduler.sh --status
+          export ORECHAIN_DATA_DIR="$RUNNER_TEMP/data"
+          bash scripts/linux/setup.sh --python "$(command -v python)"
+          test "$(backend/.venv/bin/python -c 'import sys; print("%d.%d" % sys.version_info[:2])')" = "${{ matrix.python }}"
+          bash scripts/linux/run_scheduler.sh --status
+          bash scripts/linux/run_web.sh --port 8000 >"$RUNNER_TEMP/web.log" 2>&1 &
+          web_pid=$!
+          for i in $(seq 1 30); do curl -s -o /dev/null http://127.0.0.1:8000/api/me && break; sleep 1; done
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8000/api/me)" = 401
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8000/)" = 200
+          kill "$web_pid"
+          cd backend && ORECHAIN_DATA_DIR="$RUNNER_TEMP/testdata" .venv/bin/python -X utf8 -m pytest -q -p no:cacheprovider
       - uses: actions/upload-artifact@v4
         with:
-          name: orechain-linux-x86_64
+          name: orechain-linux-x86_64-py${{ matrix.python == '3.12' && '312' || matrix.python == '3.13' && '313' || '314' }}
           path: |
             bundle/*.tar.gz
             bundle/*.tar.gz.sha256
