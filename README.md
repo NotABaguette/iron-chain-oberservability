@@ -14,8 +14,9 @@ Parts:
 | `frontend/` | React app; the built files in `frontend/dist` are served by the backend |
 | `seeds/` | Reference data loaded by `db seed`: products, chain links, energy norms, tariffs, official ratios, companies, mapping rules |
 | `data/` | Everything the system writes: `app.db` (SQLite), `raw/` (every downloaded response, gzip), `secret.key`, `logs/`, scheduler state |
-| `scripts/` | PowerShell scripts for setup, web server, scheduler, frontend build, backup |
-| `wheels/` | Offline Python package cache for installing without internet |
+| `scripts/` | PowerShell scripts for setup, web server, scheduler, frontend build, backup; `scripts/linux/` has the Linux counterparts plus wheel and bundle builders |
+| `deploy/` | Linux server files: systemd units, `install-systemd.sh`, sample nginx reverse proxy |
+| `wheels/` | Offline Python package cache for installing without internet (Windows x64 only; Linux wheels are built into the bundle, see "Linux server") |
 
 Two processes run side by side: the **web server** and the **scheduler** (collection). Neither
 starts the other.
@@ -181,6 +182,8 @@ Restore:
 
 ## Moving to a server
 
+This section is for a Windows server. For Linux see [Linux server](#linux-server) below.
+
 1. Stop both processes. Copy the whole folder, including `wheels\`, `frontend\dist\` and
    `data\` (or restore a backup into `data\` on the server). Do not copy `backend\.venv` — it
    is tied to this machine's paths.
@@ -191,9 +194,8 @@ Restore:
    on a non-loopback address. Open the port in Windows Firewall for the office network only.
 4. HTTPS: the app speaks plain HTTP. For anything beyond a trusted LAN, put it behind a
    reverse proxy (IIS with URL Rewrite/ARR, nginx or Caddy) that terminates TLS, and bind the
-   app to `127.0.0.1` so only the proxy reaches it. Note: the session cookie is currently set
-   without the `Secure` flag (`https_only=False` in `backend\orechain\api\app.py`); switch it
-   on when the site is served only over HTTPS.
+   app to `127.0.0.1` so only the proxy reaches it. Set `ORECHAIN_COOKIE_SECURE=1` in `.env` when the site is
+   served only over HTTPS, so the session cookie is never sent over plain HTTP.
 5. Run both scripts at startup. With Task Scheduler (elevated PowerShell; adjust the path and
    prefer a dedicated low-privilege account with write access to `data\` over SYSTEM):
 
@@ -219,19 +221,209 @@ Restore:
    A service wrapper such as NSSM also works if your IT allows it.
 6. Add a daily `backup.ps1` task the same way (trigger `-Daily -At 02:00`, no restart settings).
 
-### Why `wheels\` and `frontend\dist\` are kept, `data\` and `backups\` are ignored
+### What is in git: `wheels\`, `frontend\dist\` and the `data\` snapshot
 
-`.gitignore` excludes `data\` (database, raw files, `secret.key`, logs), `backups\` (copies of
-`data\`) and `.env` (may hold the session secret or a database password): they are machine
-data, not source, and the secret must not end up in a repository. `wheels\` (~32 MB) and
-`frontend\dist\` are deliberately **not** ignored, because the target server may have no
-access to PyPI or npm; the folder must carry its own packages. Regenerate the wheels after
+`.gitignore` excludes `.env` (may hold the session secret or a database password),
+`backups\`, `data\secret.key`, `data\logs\`, lock/PID files and SQLite side files
+(`*.db-wal`, `*.db-shm`), plus `wheels-linux\` and `bundle\` (Linux build output). It does
+**not** exclude `data\` as a whole: the snapshot `data\app.db`, `data\raw\` and the state files
+are tracked so the handoff carries the collected history. That is a one-off. A running
+server's live `data\` must not be committed (back it up with `backup.ps1`/`backup.sh`
+instead), and nobody should commit from a working copy whose `data\` is in use. `wheels\`
+(~32 MB) and `frontend\dist\` are deliberately kept, because the target server may have no
+access to PyPI or npm; the folder must carry its own packages. Regenerate the Windows wheels after
 changing dependencies (from `backend\`):
 
 ```powershell
 .\.venv\Scripts\python -m pip freeze --exclude pip > requirements.lock.txt
 .\.venv\Scripts\python -m pip download -r requirements.lock.txt -d ..\wheels --only-binary=:all: --platform win_amd64 --python-version 3.12 --implementation cp
 ```
+
+## Linux server
+
+The production server (inside Iran) is expected to be Linux, possibly without reliable access
+to PyPI, npm or Docker Hub. The Linux path therefore ships everything in one tarball built on a
+machine that does have internet; the server only needs Python 3.12. The Windows path above is
+unchanged.
+
+### Prerequisites on the server
+
+- Linux x86_64 with **glibc 2.28 or newer** and **CPython 3.12** with the `venv` module.
+  The wheels need glibc ≥ 2.27 (numpy, pandas); in practice:
+  - Ubuntu 24.04 LTS: `sudo apt install python3.12 python3.12-venv` (from the distro or a local
+    mirror) — recommended.
+  - RHEL / Rocky / AlmaLinux 8.10+ or 9.4+: `sudo dnf install python3.12`.
+  - Debian 12/13 and Ubuntu 22.04 do not ship Python 3.12; use another distro or bring a
+    3.12 build and pass `--python /path/to/python3.12` to `setup.sh`.
+- systemd (for the services), nginx (for HTTPS), GNU tar; `rsync` is optional (backups then
+  hard-link unchanged raw files instead of copying them).
+- Outbound HTTPS from the server to `api.tgju.org`, `www.ime.co.ir`, `search.codal.ir`,
+  `codal.ir` for collection. Nothing else is downloaded at install or run time.
+
+### Building the bundle (on a machine with internet)
+
+Linux or WSL with bash, GNU tar, Python ≥ 3.9 with pip (any version works for downloading) and,
+if the frontend changed, Node.js. From the project root:
+
+```bash
+(cd frontend && npm ci && npm run build)   # only if frontend/dist is out of date
+scripts/linux/build_wheels.sh              # -> wheels-linux/ (≈39 MB, manylinux, cp312)
+scripts/linux/make_bundle.sh               # -> bundle/orechain-<version>-linux-x86_64.tar.gz + .sha256
+```
+
+The tarball (≈39 MB) holds the backend, `seeds/`, `frontend/dist`, `scripts/`, `deploy/`,
+`docs/`, `.env.example` and `wheels-linux/`; never `.git`, `.env`, `data/`, virtualenvs,
+`node_modules` or the Windows `wheels/`. `make_bundle.sh --with-data --data-dir <folder>` also
+packs `app.db`, `raw/` and the state files as `data/` — point it at a backup folder
+(`backups/<stamp>`, made by `backup.sh` or `backup.ps1`), which is always consistent; it refuses
+a live database whose `app.db-wal` is not empty. The GitHub workflow "Release bundle" builds the
+same tarball on a tag `v*` or by hand, and keeps it as a downloadable artifact.
+
+`wheels-linux/` and `bundle/` are not committed. After changing `backend/requirements.txt`,
+regenerate the Linux lock in a clean Python 3.12 venv:
+`pip install -r backend/requirements.txt && pip freeze --exclude pip` into
+`backend/requirements.lock.linux.txt` (keep its header), then rebuild the wheels.
+
+### Installing
+
+Copy the tarball and its `.sha256` to the server (scp, USB), then:
+
+```bash
+sha256sum -c orechain-<version>-linux-x86_64.tar.gz.sha256
+sudo useradd --system --user-group --home-dir /opt/orechain --shell /usr/sbin/nologin orechain
+sudo mkdir -p /opt/orechain
+sudo tar -xzf orechain-<version>-linux-x86_64.tar.gz -C /opt/orechain --strip-components=1
+sudo chown -R orechain:orechain /opt/orechain
+cd /opt/orechain
+sudo -u orechain scripts/linux/setup.sh          # offline: pip --no-index from wheels-linux/
+```
+
+`setup.sh` creates `backend/.venv` with `python3.12`, installs `requirements.lock.linux.txt`
+from `wheels-linux/` (or from PyPI if that folder is missing; `--online` forces PyPI), copies
+`.env.example` to `.env` (mode 600) if missing, and runs `db init` and `db seed`. It is safe to
+run again. Then review `/opt/orechain/.env`: keep `ORECHAIN_HOST=127.0.0.1` and
+`ORECHAIN_PORT=8000` behind the reverse proxy, `ORECHAIN_DEV_NO_AUTH=0`, and set
+`ORECHAIN_COOKIE_SECURE=1` once the site is reached only over HTTPS.
+
+Create the first user (the password is asked twice):
+
+```bash
+cd /opt/orechain/backend
+sudo -u orechain .venv/bin/python -m orechain user add ali --role editor
+```
+
+For a quick manual test without services: `scripts/linux/run_web.sh` (options `--host`,
+`--port`, `--dev`, `--log-to-file`) and `scripts/linux/run_scheduler.sh` (`--status`,
+`--job fx|ime|codal|map`, `--once`) mirror the PowerShell scripts.
+
+### systemd services
+
+```bash
+sudo /opt/orechain/deploy/install-systemd.sh     # --dry-run prints the units; --help for options
+```
+
+It installs `orechain-web.service`, `orechain-scheduler.service`, `orechain-backup.service` and
+`orechain-backup.timer` (daily at 02:30, keeps 14 backups in `/opt/orechain/backups`) into
+`/etc/systemd/system`, with the real install path, user and data folder substituted
+(`--prefix`, `--user`, `--data-dir`, `--backup-dir`), and enables and starts them
+(`--no-enable` to only install). The services run as `orechain`, read `.env` as
+`EnvironmentFile`, restart on failure, and can write only the data and backup folders
+(`ProtectSystem=strict`, `NoNewPrivileges`, `PrivateTmp`, …).
+
+```bash
+systemctl status orechain-web orechain-scheduler orechain-backup.timer
+journalctl -u orechain-web -f                 # web log; scheduler: data/logs/scheduler.log
+sudo systemctl restart orechain-web           # after editing .env
+sudo -u orechain /opt/orechain/scripts/linux/run_scheduler.sh --status
+```
+
+To run a collector job by hand, stop the scheduler first (`sudo systemctl stop
+orechain-scheduler`), run `sudo -u orechain scripts/linux/run_scheduler.sh --job fx`, then
+start it again — both take the same lock.
+
+### Reverse proxy and HTTPS
+
+The app speaks plain HTTP on 127.0.0.1:8000. `deploy/nginx-orechain.conf` is a sample nginx site
+that redirects port 80 to 443, terminates TLS (company or self-signed certificate; the file
+shows the `openssl` command) and proxies to the app with `X-Forwarded-*` headers. Install it,
+set `server_name` and the certificate paths, `sudo nginx -t && sudo systemctl reload nginx`,
+then set `ORECHAIN_COOKIE_SECURE=1` in `.env` and restart `orechain-web`. Open only 443 (and 80
+for the redirect) in the firewall, for the office network.
+
+### Backup and restore on Linux
+
+```bash
+sudo systemctl start orechain-backup.service                       # on demand (the timer runs it daily)
+sudo -u orechain scripts/linux/backup.sh --keep 30 --destination /srv/orechain-backups --no-raw
+```
+
+`backup.sh` behaves like `backup.ps1`: SQLite online backup (safe while both services run),
+`PRAGMA integrity_check`, `manifest.json`, the raw store (unless `--no-raw`) and the state
+files, into `<destination>/<yyyymmdd-HHMMSS>/`, keeping the newest `--keep` (default 14). A
+failed run is left as `<stamp>-FAILED`. Copy the backup folder off the server regularly. If
+you use another destination with the systemd timer, add it with
+`install-systemd.sh --backup-dir`.
+
+Restore:
+
+```bash
+sudo systemctl stop orechain-web orechain-scheduler
+cd /opt/orechain
+sudo -u orechain cp backups/<stamp>/app.db data/app.db
+sudo rm -f data/app.db-wal data/app.db-shm
+sudo -u orechain cp -a backups/<stamp>/raw/. data/raw/          # content-addressed: merging is fine
+sudo -u orechain cp backups/<stamp>/*_state.json data/ 2>/dev/null || true
+sudo -u orechain backend/.venv/bin/python scripts/sqlite_backup.py --check data/app.db
+(cd backend && sudo -u orechain .venv/bin/python -m orechain db init)   # older backup -> current schema
+sudo systemctl start orechain-web orechain-scheduler
+```
+
+### Moving the existing data from the Windows PC
+
+The SQLite file and the raw store are portable between Windows and Linux.
+
+1. On the PC, either stop the web server and the scheduler, or (better) leave them running
+   and make a backup: `.\scripts\backup.ps1` → `backups\<stamp>\` (consistent `app.db`, `raw\`,
+   state files).
+2. Copy that folder to the server, e.g. to `/tmp/orechain-import/`.
+3. On the server, with both services stopped, put it in place and fix ownership:
+
+   ```bash
+   sudo systemctl stop orechain-web orechain-scheduler
+   sudo cp /tmp/orechain-import/app.db /opt/orechain/data/app.db
+   sudo rm -f /opt/orechain/data/app.db-wal /opt/orechain/data/app.db-shm
+   sudo cp -a /tmp/orechain-import/raw/. /opt/orechain/data/raw/
+   sudo cp /tmp/orechain-import/*_state.json /opt/orechain/data/
+   sudo chown -R orechain:orechain /opt/orechain/data
+   cd /opt/orechain/backend && sudo -u orechain .venv/bin/python -m orechain db init
+   sudo systemctl start orechain-web orechain-scheduler
+   ```
+
+   `codal_state.json` carries the Codal cool-down, so keep it. `secret.key` is not copied:
+   users log in again. Users and all manual entries are in `app.db`. Do not run the scheduler
+   on the PC and the server at the same time.
+
+Alternatively build the bundle with `--with-data --data-dir backups\<stamp>` (from WSL or
+Linux) so the data arrives inside the tarball.
+
+### Updating to a new bundle
+
+`data/`, `.env` and `backups/` are never in a bundle, so extracting a new one over the
+installation keeps them:
+
+```bash
+sudo systemctl stop orechain-web orechain-scheduler
+sudo systemctl start orechain-backup.service                 # backup first
+sudo tar -xzf orechain-<new>-linux-x86_64.tar.gz -C /opt/orechain --strip-components=1
+sudo chown -R orechain:orechain /opt/orechain
+cd /opt/orechain && sudo -u orechain scripts/linux/setup.sh  # new packages, migrations, new seed rows
+sudo deploy/install-systemd.sh                               # only if deploy/systemd changed; also starts the services
+sudo systemctl start orechain-web orechain-scheduler
+```
+
+Files removed from the code between versions stay behind when extracting over the old tree;
+that is harmless. For a clean tree, extract into a new folder, move `data/`, `.env` and
+`backups/` across, and switch.
 
 ## Switching to PostgreSQL later
 

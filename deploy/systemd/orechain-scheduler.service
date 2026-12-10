@@ -17,9 +17,6 @@ EnvironmentFile=/opt/orechain/.env
 Environment=PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
 ExecStart=/opt/orechain/backend/.venv/bin/python -m orechain scheduler
 Restart=on-failure
-# SIGINT lets the scheduler release its lock file cleanly (it then exits with 130).
-KillSignal=SIGINT
-SuccessExitStatus=130
 RestartSec=30
 TimeoutStopSec=60
 
@@ -42,7 +39,8 @@ RestrictNamespaces=yes
 LockPersonality=yes
 SystemCallArchitectures=native
 CapabilityBoundingSet=
-RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+# AF_NETLINK: glibc name resolution enumerates interfaces over netlink.
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
 UMask=0027
 
 [Install]

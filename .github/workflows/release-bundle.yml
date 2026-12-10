@@ -1,0 +1,59 @@
+name: Release bundle (Linux x86_64)
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-bundle-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  bundle:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Build frontend
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build
+      - name: Download Linux wheels
+        run: bash scripts/linux/build_wheels.sh --python python3.12
+      - name: Make bundle
+        run: |
+          if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then
+            version="${GITHUB_REF_NAME#v}"
+          else
+            version="$(sed -n 's/^version *= *"\(.*\)"/\1/p' backend/pyproject.toml)-g${GITHUB_SHA::7}"
+          fi
+          bash scripts/linux/make_bundle.sh --version "$version" --output bundle
+      - name: Smoke test (offline install from the bundle)
+        run: |
+          mkdir -p "$RUNNER_TEMP/x" "$RUNNER_TEMP/data"
+          tar -xzf bundle/*.tar.gz -C "$RUNNER_TEMP/x"
+          cd "$RUNNER_TEMP"/x/orechain-*
+          PIP_NO_INDEX=1 ORECHAIN_DATA_DIR="$RUNNER_TEMP/data" bash scripts/linux/setup.sh
+          ORECHAIN_DATA_DIR="$RUNNER_TEMP/data" bash scripts/linux/run_scheduler.sh --status
+      - uses: actions/upload-artifact@v4
+        with:
+          name: orechain-linux-x86_64
+          path: |
+            bundle/*.tar.gz
+            bundle/*.tar.gz.sha256
+          if-no-files-found: error
+          retention-days: 30
