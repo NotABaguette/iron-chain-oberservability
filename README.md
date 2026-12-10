@@ -277,7 +277,9 @@ The tarball (≈39 MB) holds the backend, `seeds/`, `frontend/dist`, `scripts/`,
 packs `app.db`, `raw/` and the state files as `data/` — point it at a backup folder
 (`backups/<stamp>`, made by `backup.sh` or `backup.ps1`), which is always consistent; it refuses
 a live database whose `app.db-wal` is not empty. The GitHub workflow "Release bundle" builds the
-same tarball on a tag `v*` or by hand, and keeps it as a downloadable artifact.
+same tarball on a tag `v*`, by hand, and whenever the packaging files change (`scripts/linux/`,
+`deploy/`, the Linux lock file, the workflow itself); it test-installs it offline and keeps it as a
+downloadable artifact for 30 days.
 
 `wheels-linux/` and `bundle/` are not committed. After changing `backend/requirements.txt`,
 regenerate the Linux lock in a clean Python 3.12 venv:

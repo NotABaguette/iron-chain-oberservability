@@ -1,10 +1,19 @@
 name: Release bundle (Linux x86_64)
 
+# Runs on a version tag (v*), by hand, and on any branch when the packaging itself changes,
+# so a broken bundle is caught before a release. Every run keeps the bundle as an artifact.
 on:
   workflow_dispatch:
   push:
     tags:
       - "v*"
+    branches:
+      - "**"
+    paths:
+      - ".github/workflows/release-bundle.yml"
+      - "scripts/linux/**"
+      - "deploy/**"
+      - "backend/requirements.lock.linux.txt"
 
 permissions:
   contents: read
