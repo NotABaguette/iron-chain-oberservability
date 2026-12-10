@@ -18,3 +18,9 @@ __pycache__/
 .pytest_cache/
 # wheels/ is NOT ignored: it is the offline install cache for servers without PyPI access.
 # frontend/dist/ is NOT ignored: the built frontend ships with the folder.
+# Linux offline wheels (built by scripts/linux/build_wheels.sh, shipped inside the bundle,
+# never committed) and the bundle output of scripts/linux/make_bundle.sh.
+wheels-linux/
+bundle/
+# TypeScript incremental build cache
+frontend/tsconfig.tsbuildinfo

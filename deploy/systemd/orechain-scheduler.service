@@ -1,0 +1,49 @@
+# orechain collection scheduler (fx, ime, codal, map jobs; ORECHAIN_SCHED_* in .env).
+# Log: <data>/logs/scheduler.log (and the journal). One instance only (data/scheduler.lock).
+# Written for an install in /opt/orechain run by the user "orechain";
+# deploy/install-systemd.sh substitutes other paths/users.
+[Unit]
+Description=orechain collection scheduler (iron ore chain monitor)
+Documentation=file:///opt/orechain/README.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=exec
+User=orechain
+Group=orechain
+WorkingDirectory=/opt/orechain/backend
+EnvironmentFile=/opt/orechain/.env
+Environment=PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
+ExecStart=/opt/orechain/backend/.venv/bin/python -m orechain scheduler
+Restart=on-failure
+# SIGINT lets the scheduler release its lock file cleanly (it then exits with 130).
+KillSignal=SIGINT
+SuccessExitStatus=130
+RestartSec=30
+TimeoutStopSec=60
+
+# Hardening: the code is read-only at runtime; only data/ is writable.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/opt/orechain/data
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+UMask=0027
+
+[Install]
+WantedBy=multi-user.target

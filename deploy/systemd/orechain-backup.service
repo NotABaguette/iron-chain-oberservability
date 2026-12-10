@@ -1,0 +1,42 @@
+# Daily backup of the database (online, consistent) and raw store into /opt/orechain/backups,
+# keeping the newest 14. Started by orechain-backup.timer; run by hand with
+#   sudo systemctl start orechain-backup.service
+# Written for an install in /opt/orechain run by the user "orechain";
+# deploy/install-systemd.sh substitutes other paths/users.
+[Unit]
+Description=orechain backup (database + raw store)
+Documentation=file:///opt/orechain/README.md
+
+[Service]
+Type=oneshot
+User=orechain
+Group=orechain
+WorkingDirectory=/opt/orechain/backend
+EnvironmentFile=/opt/orechain/.env
+Environment=PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
+ExecStart=/opt/orechain/scripts/linux/backup.sh --keep 14 --destination /opt/orechain/backups
+Nice=10
+IOSchedulingClass=idle
+
+# Hardening: reads data/, writes only backups/ (and data/, which SQLite needs for the WAL index).
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/opt/orechain/data /opt/orechain/backups
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_UNIX
+PrivateNetwork=yes
+UMask=0027

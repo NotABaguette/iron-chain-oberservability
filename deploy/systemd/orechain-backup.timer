@@ -1,0 +1,12 @@
+# Runs orechain-backup.service every day at 02:30 server time (a missed run is made up
+# after boot). Enable with: sudo systemctl enable --now orechain-backup.timer
+[Unit]
+Description=Daily orechain backup
+
+[Timer]
+OnCalendar=*-*-* 02:30:00
+RandomizedDelaySec=10min
+Persistent=true
+
+[Install]
+WantedBy=timers.target
