@@ -4,3 +4,4 @@
 *.service   text eol=lf
 *.timer     text eol=lf
 deploy/*.conf text eol=lf
+deploy/Caddyfile* text eol=lf

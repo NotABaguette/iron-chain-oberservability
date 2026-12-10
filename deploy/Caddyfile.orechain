@@ -1,0 +1,22 @@
+# Caddy site for orechain, for a server where Caddy (not nginx) already owns ports 80/443.
+# Caddy gets and renews the HTTPS certificate by itself once the name resolves to the server.
+#
+#   1. DNS: an A record for the name -> the server's IP. On Cloudflare set it to
+#      "DNS only" (grey cloud), so Caddy can obtain its certificate directly.
+#   2. Append this block to /etc/caddy/Caddyfile (keep a copy of the file first), then:
+#        caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+#        systemctl reload caddy
+#   3. In /opt/orechain/.env set ORECHAIN_COOKIE_SECURE=1, then: systemctl restart orechain-web
+#
+# Caddy adds X-Forwarded-For/-Proto itself and redirects plain HTTP to HTTPS.
+# Another tool that rewrites /etc/caddy/Caddyfile (an installer of another app) drops this
+# block: add it again afterwards.
+
+chain.example.com {
+	# Excel/CSV uploads on the admin pages
+	request_body {
+		max_size 20MB
+	}
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:8000
+}

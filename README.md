@@ -351,6 +351,10 @@ start it again — both take the same lock.
 
 ### Reverse proxy and HTTPS
 
+If the server already runs **Caddy** on ports 80/443 (as with other apps), use
+`deploy/Caddyfile.orechain` instead of nginx: one site block, and Caddy gets the certificate
+itself once the DNS name points at the server.
+
 The app speaks plain HTTP on 127.0.0.1:8000. `deploy/nginx-orechain.conf` is a sample nginx site
 that redirects port 80 to 443, terminates TLS (company or self-signed certificate; the file
 shows the `openssl` command) and proxies to the app with `X-Forwarded-*` headers. Install it,
