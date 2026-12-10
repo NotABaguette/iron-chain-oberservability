@@ -279,8 +279,8 @@ The tarball (≈39 MB) holds the backend, `seeds/`, `frontend/dist`, `scripts/`,
 packs `app.db`, `raw/` and the state files as `data/` — point it at a backup folder
 (`backups/<stamp>`, made by `backup.sh` or `backup.ps1`), which is always consistent; it refuses
 a live database whose `app.db-wal` is not empty. The GitHub workflow "Release bundle" builds the
-same tarball for Python 3.12, 3.13 and 3.14 on a tag `v*`, by hand, and whenever the packaging
-files change (`scripts/linux/`, `deploy/`, the Linux lock file, the workflow itself). Each is
+same tarball for Python 3.12, 3.13 and 3.14 on a tag `v*`, by hand, and whenever something it
+packs changes (`backend/`, `seeds/`, `frontend/dist/`, `scripts/linux/`, `deploy/`, the workflow). Each is
 installed offline on its Python, started, and the test suite runs inside it; the bundles are kept
 as artifacts `orechain-linux-x86_64-py312` / `-py313` / `-py314` for 30 days.
 
