@@ -27,7 +27,9 @@ at its next slot; it never stops the other jobs or the loop. Log:
 output printed to stdout/stderr is captured into the log.
 
 A lock file ``<data>/scheduler.lock`` (JSON with the PID) prevents two scheduler
-processes; a lock whose PID is no longer running is treated as stale and replaced.
+processes; a lock whose PID is no longer running (on Linux: or is not an ``orechain``
+process, i.e. a reused PID) is treated as stale and replaced. SIGTERM (systemd stop)
+ends the loop, even mid-job, removes the lock and exits 0.
 ``--once`` and ``--job`` take the same lock.
 
 Configuration (environment or ``.env``; times ``HH:MM`` comma separated):
@@ -65,12 +67,21 @@ from orechain.core.config import ROOT_DIR, get_settings, parse_env_file
 log = logging.getLogger("orechain.scheduler")
 
 
-def _tehran() -> tzinfo:
+IRST = timezone(timedelta(hours=3, minutes=30), "IRST")
+
+
+def _tehran(key: str = "Asia/Tehran") -> tzinfo:
+    """Asia/Tehran from the tz database, or fixed UTC+03:30 (Iran has had no DST since
+    2022) when there is no tz database or it is too old to know that (an outdated
+    system tzdata would still apply +04:30 in summer and shift every slot by an hour)."""
     try:
         from zoneinfo import ZoneInfo
-        return ZoneInfo("Asia/Tehran")
-    except Exception:  # no tz database: Iran is UTC+03:30 all year since 2022
-        return timezone(timedelta(hours=3, minutes=30), "IRST")
+        zone = ZoneInfo(key)
+        if datetime(2024, 7, 1, 12, tzinfo=zone).utcoffset() != IRST.utcoffset(None):
+            return IRST
+        return zone
+    except Exception:
+        return IRST
 
 
 TEHRAN = _tehran()
@@ -319,6 +330,20 @@ RUNNERS: dict[str, Runner] = {"fx": _job_fx, "ime": _job_ime, "codal": _job_coda
                               "map": _job_map}
 
 
+class StopRequested(BaseException):
+    """Raised by the SIGTERM handler so the loop (even mid-job) stops and frees the lock."""
+
+
+def _on_sigterm(signum, frame) -> None:
+    raise StopRequested(signum)
+
+
+def install_signal_handlers():
+    """SIGTERM (systemd stop, ``kill``) → ``StopRequested``; returns the previous handler."""
+    import signal
+    return signal.signal(signal.SIGTERM, _on_sigterm)
+
+
 class _LogStream(io.TextIOBase):
     """File-like object that sends each printed line to a logger."""
 
@@ -359,7 +384,7 @@ def run_job(name: str, cfg: SchedulerConfig, state: dict, now: datetime | None =
             rc = runners[name](cfg, started)
         if rc:
             error = f"returned {rc}"
-    except KeyboardInterrupt:
+    except (KeyboardInterrupt, StopRequested):
         raise
     except BaseException as exc:  # noqa: BLE001 - one job must never stop the loop
         error = f"{type(exc).__name__}: {exc}"
@@ -441,12 +466,27 @@ def pid_alive(pid: int) -> bool:
     return True
 
 
+def lock_owner_alive(pid: int) -> bool:
+    """``pid_alive``, and on Linux also that the process is an ``orechain`` one.
+
+    After a reboot or a container restart a stale lock's PID is often reused by an
+    unrelated process; without this check the scheduler would refuse to start for good.
+    """
+    if not pid_alive(pid):
+        return False
+    try:
+        cmdline = Path(f"/proc/{pid}/cmdline").read_bytes()
+    except OSError:  # no /proc (Windows, macOS) or not readable: trust pid_alive
+        return True
+    return b"orechain" in cmdline
+
+
 class SchedulerLock:
     """Exclusive lock file holding ``{"pid", "host", "started"}``; stale locks are replaced."""
 
     FRESH_UNREADABLE_SECONDS = 60
 
-    def __init__(self, path: Path, is_alive: Callable[[int], bool] = pid_alive):
+    def __init__(self, path: Path, is_alive: Callable[[int], bool] = lock_owner_alive):
         self.path, self.is_alive, self.held = path, is_alive, False
 
     def _read(self) -> dict | None:
@@ -556,6 +596,7 @@ def run(args: argparse.Namespace) -> int:
     except LockHeld as exc:
         log.error("%s; not starting", exc)
         return 1
+    prev_sigterm = install_signal_handlers()
     try:
         state = seed_state_from_history(load_state(cfg.state_path), cfg.jobs)
         if once or only:
@@ -582,10 +623,16 @@ def run(args: argparse.Namespace) -> int:
     except KeyboardInterrupt:
         log.info("scheduler stopped (interrupt)")
         return 130
+    except StopRequested:
+        log.info("scheduler stopped (SIGTERM)")
+        return 0
     finally:
         lock.release()
+        import signal
+        signal.signal(signal.SIGTERM, prev_sigterm)
 
 
 __all__ = ["run", "Job", "SchedulerConfig", "load_config", "latest_slot", "next_slot",
            "is_due", "tick", "run_job", "SchedulerLock", "LockHeld", "pid_alive",
-           "load_state", "save_state", "seed_state_from_history", "RUNNERS", "ime_window"]
+           "load_state", "save_state", "seed_state_from_history", "RUNNERS", "ime_window",
+           "lock_owner_alive", "StopRequested", "install_signal_handlers"]
