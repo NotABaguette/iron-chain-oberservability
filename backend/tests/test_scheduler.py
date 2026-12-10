@@ -295,3 +295,70 @@ def test_cli_scheduler_options():
     assert a.force is True
     with pytest.raises(SystemExit):
         p.parse_args(["scheduler", "--job", "nope"])
+
+
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="/proc check is Linux-only")
+def test_stale_lock_with_reused_pid_is_replaced(tmp_path):
+    path = tmp_path / "scheduler.lock"
+    other = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"])
+    ours = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)", "orechain"])
+    try:
+        assert sch.pid_alive(other.pid)
+        assert not sch.lock_owner_alive(other.pid)  # alive, but not an orechain process
+        assert sch.lock_owner_alive(ours.pid)
+        path.write_text(json.dumps({"pid": other.pid}), encoding="utf-8")
+        lock = sch.SchedulerLock(path)
+        lock.acquire()
+        assert json.loads(path.read_text(encoding="utf-8"))["pid"] == os.getpid()
+        lock.release()
+        path.write_text(json.dumps({"pid": ours.pid}), encoding="utf-8")
+        with pytest.raises(sch.LockHeld):
+            sch.SchedulerLock(path).acquire()
+    finally:
+        for p in (other, ours):
+            p.kill()
+            p.wait()
+
+
+def test_tehran_time_zone():
+    from datetime import timezone
+    assert datetime(2026, 7, 1, tzinfo=TEHRAN).utcoffset() == timedelta(hours=3, minutes=30)
+    assert datetime(2026, 1, 1, tzinfo=TEHRAN).utcoffset() == timedelta(hours=3, minutes=30)
+    assert sch._tehran("No/Such_Zone") is sch.IRST
+    assert isinstance(sch.IRST, timezone)
+
+
+SIGTERM_CHILD = """
+import argparse, sys, time
+from orechain import scheduler as sch
+def slow(cfg, now):
+    print("job started", flush=True)
+    sys.__stdout__.write("READY\\n"); sys.__stdout__.flush()
+    time.sleep(60)
+sch.RUNNERS = {"fx": slow}
+sch.seed_state_from_history = lambda state, jobs: state
+sys.exit(sch.run(argparse.Namespace(once=False, job=None, status=False)))
+"""
+
+
+@pytest.mark.skipif(os.name == "nt", reason="SIGTERM delivery is POSIX")
+def test_sigterm_stops_loop_mid_job_and_frees_lock(tmp_path):
+    import signal
+    data = tmp_path / "data"
+    env = {**os.environ, "ORECHAIN_DATA_DIR": str(data), "ORECHAIN_SCHED_JOBS": "fx",
+           "ORECHAIN_SCHED_FX_TIMES": "00:00", "PYTHONIOENCODING": "utf-8"}
+    env.pop("ORECHAIN_DATABASE_URL", None)
+    p = subprocess.Popen([sys.executable, "-c", SIGTERM_CHILD], env=env, cwd=os.getcwd(),
+                         stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    try:
+        assert p.stdout.readline().strip() == "READY"
+        assert (data / "scheduler.lock").exists()
+        p.send_signal(signal.SIGTERM)
+        assert p.wait(timeout=20) == 0
+    finally:
+        if p.poll() is None:
+            p.kill()
+            p.wait()
+    assert not (data / "scheduler.lock").exists()
+    assert "scheduler stopped (SIGTERM)" in (data / "logs" / "scheduler.log").read_text(
+        encoding="utf-8")

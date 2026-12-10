@@ -84,7 +84,9 @@ def link_prices(session: Session, source: str) -> dict[str, dict[str, tuple[floa
 def link_months(session: Session, source: str) -> dict[str, dict[str, dict]]:
     """link → {ym: {spread, pout, fallback: [{product, source}]}}, months with a spread only.
 
-    ``pout`` is the output price actually used (own source or fallback).
+    ``pout`` is the output price actually used (own source or fallback). A month in which
+    every price of the link would be a fallback gets no spread: at least one input or the
+    output must come from ``source``.
     """
     prices = link_prices(session, source)
     out: dict[str, dict[str, dict]] = {}
@@ -105,6 +107,8 @@ def link_months(session: Session, source: str) -> dict[str, dict[str, dict]]:
                     continue
                 if so != source:
                     fb.append({"product": lk["output"], "source": so})
+                if len(fb) == len(lk["inputs"]) + 1:
+                    continue  # nothing from the chosen source
                 res[m] = {"spread": po - cost, "pout": po, "fallback": fb}
         out[lk["code"]] = res
     return out
@@ -117,9 +121,17 @@ def link_spreads(session: Session, source: str) -> dict[str, dict[str, float]]:
 
 
 def missing_prices(session: Session, source: str, lk: dict, month: str) -> list[str]:
-    """Inputs/output of ``lk`` with no usable price (own source or fallback) in ``month``."""
+    """Inputs/output of ``lk`` with no usable price (own source or fallback) in ``month``.
+
+    When every product has a usable price but none from ``source`` (so the link gets no
+    spread), all of the link's products are returned.
+    """
     prices = link_prices(session, source)
-    return [c for c in _link_codes(lk) if month not in prices.get(c, {})]
+    codes = _link_codes(lk)
+    out = [c for c in codes if month not in prices.get(c, {})]
+    if not out and all(prices[c][month][1] != source for c in codes):
+        return codes
+    return out
 
 
 # --- norm energy -------------------------------------------------------------------

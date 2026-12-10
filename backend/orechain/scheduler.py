@@ -628,8 +628,9 @@ def run(args: argparse.Namespace) -> int:
         return 0
     finally:
         lock.release()
-        import signal
-        signal.signal(signal.SIGTERM, prev_sigterm)
+        if prev_sigterm is not None:
+            import signal
+            signal.signal(signal.SIGTERM, prev_sigterm)
 
 
 __all__ = ["run", "Job", "SchedulerConfig", "load_config", "latest_slot", "next_slot",
