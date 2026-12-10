@@ -1,0 +1,61 @@
+name: Data snapshot
+
+# Packs the data/ snapshot tracked in this repository (app.db, raw/, state files) into one
+# archive, for moving it onto a server (README, "Moving the existing data"). The database is
+# checked with PRAGMA integrity_check and its main row counts are printed in the log.
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - "**"
+    paths:
+      - "data/**"
+      - ".github/workflows/data-snapshot.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  snapshot:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      # actions/checkout cannot fetch this repository (it uses SHA-256 object ids), so the
+      # commit is fetched by hand. The token is read-only and is not stored in the checkout.
+      - name: Check out
+        working-directory: ${{ github.workspace }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          auth="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          echo "::add-mask::$auth"
+          git init -q --object-format=sha256 .
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+          git -c "http.extraheader=AUTHORIZATION: basic $auth" fetch -q --no-tags --depth=1 origin "$GITHUB_SHA"
+          git checkout -q --detach FETCH_HEAD
+      - name: Check the database
+        run: |
+          python3 - <<'PY'
+          import sqlite3
+          c = sqlite3.connect("file:data/app.db?mode=ro", uri=True)
+          assert c.execute("pragma integrity_check").fetchone()[0] == "ok", "integrity_check failed"
+          for t in ("ime_trade", "codal_letter", "company_month", "fx_rate", "users"):
+              print(t, c.execute(f"select count(*) from {t}").fetchone()[0])
+          PY
+          test ! -s data/app.db-wal
+      - name: Pack
+        run: |
+          name="orechain-data-${GITHUB_SHA::7}.tar.gz"
+          mkdir -p out
+          files=(app.db raw codal_state.json)
+          if [[ -f data/scheduler_state.json ]]; then files+=(scheduler_state.json); fi
+          tar -C data --owner=0 --group=0 --numeric-owner -czf "out/$name" "${files[@]}"
+          (cd out && sha256sum "$name" >"$name.sha256" && ls -l)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: orechain-data-snapshot
+          path: |
+            out/*.tar.gz
+            out/*.tar.gz.sha256
+          if-no-files-found: error
+          retention-days: 30
