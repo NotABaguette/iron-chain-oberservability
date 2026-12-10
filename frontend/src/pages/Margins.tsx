@@ -9,6 +9,7 @@ import { useChartTheme, type ChartTheme } from '../charts/theme';
 import { Legend } from '../components/ChartBits';
 import { GlobalControls } from '../components/Controls';
 import { DataTable } from '../components/DataTable';
+import { FallbackNote } from '../components/Fallback';
 import { Page } from '../components/Layout';
 import { Empty, Q } from '../components/States';
 import { jDate, METHOD_LABEL, money, moneyUnit, num, pct, ratioNum, toPlot } from '../fa';
@@ -122,7 +123,7 @@ function MarginsBody({ d, source, from, to }: { d: MarginsResponse; source: stri
         <Legend items={legend} />
         <div className="multiples">
           {d.links.map((l) => (
-            <SmallMultiple key={l.code} l={l} d={d} selected={l.code === selected?.code} onSelect={() => setSel(l.code)} gap={gapReason(l.code)} />
+            <SmallMultiple key={l.code} l={l} d={d} selected={l.code === selected?.code} onSelect={() => setSel(l.code)} gap={gapReason(l.code)} source={source} />
           ))}
         </div>
       </div>
@@ -132,6 +133,7 @@ function MarginsBody({ d, source, from, to }: { d: MarginsResponse; source: stri
             <h2>{selected.name_fa}</h2>
             <span className="unit">{moneyUnit(unit)}</span>
           </div>
+          <FallbackNote fb={selected.fallback} chosen={source} />
           <Legend items={legend} />
           <EChart option={big} height={320} label={`اختلاف قیمت، هزینه انرژی و حاشیه ${selected.name_fa}`} />
           <DataTable
@@ -159,7 +161,7 @@ function MarginsBody({ d, source, from, to }: { d: MarginsResponse; source: stri
   );
 }
 
-function SmallMultiple({ l, d, selected, onSelect, gap }: { l: MarginLinkSeries; d: MarginsResponse; selected: boolean; onSelect: () => void; gap: string }) {
+function SmallMultiple({ l, d, selected, onSelect, gap, source }: { l: MarginLinkSeries; d: MarginsResponse; selected: boolean; onSelect: () => void; gap: string; source: string }) {
   const theme = useChartTheme();
   const option = useMemo(() => linkOption(l, d.x, d.unit, theme, false), [l, d.x, d.unit, theme]);
   const lastI = l.margin.length - 1 - [...l.margin].reverse().findIndex((v) => v != null);
@@ -183,6 +185,7 @@ function SmallMultiple({ l, d, selected, onSelect, gap }: { l: MarginLinkSeries;
       ) : (
         <>
           <EChart option={option} height={160} label={`حاشیه ${l.name_fa}`} />
+          <FallbackNote fb={l.fallback} chosen={source} />
           {noEnergy > 0 && (
             <p className="note small">
               هزینه انرژی {num(noEnergy)} ماه از {num(withSpread)} ماه در دسترس نیست{d.method === 'norm' ? ' (تعرفه ثبت نشده)' : ' (داده انرژی کدال نیست)'}؛ حاشیه آن ماه‌ها خالی است.

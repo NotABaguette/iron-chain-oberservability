@@ -386,23 +386,46 @@ function officialFor(product: string, ym: string): T.OfficialRatio | null {
   const r = state.ratios.find((o) => o.product === product && o.from <= ym && (o.to == null || o.to >= ym));
   return r ? { min_pct: r.min_pct, max_pct: r.max_pct, ref_product: r.ref_product } : null;
 }
+const FALLBACK_ORDER = ['ime', 'codal', 'bazaar', 'global'];
+/** True when the source has no price at all for the product in the 12 months ending at ym. */
+function sourceSilent(product: string, source: string, ym: string): boolean {
+  for (let k = 0; k < 12; k++) if (monthlyPrice(product, source, addMonths(ym, -k)) != null) return false;
+  return true;
+}
+/** Price for a chain link (contract: fallback to another source only when the chosen one is silent for 12 months). */
+function linkPrice(product: string, source: string, ym: string): { price: number | null; from: string | null } {
+  if (!sourceSilent(product, source, ym)) return { price: monthlyPrice(product, source, ym), from: null };
+  for (const s of FALLBACK_ORDER) {
+    if (s === source) continue;
+    const v = monthlyPrice(product, s, ym);
+    if (v != null) return { price: v, from: s };
+  }
+  return { price: null, from: null };
+}
 function linkMonth(link: T.ChainLink, source: string, method: string, ym: string) {
-  const out = monthlyPrice(link.output, source, ym) ?? monthlyPrice(link.output, 'ime', ym);
+  const fallback: T.LinkFallback[] = [];
+  const missing: string[] = [];
+  const get = (product: string) => {
+    const r = linkPrice(product, source, ym);
+    if (r.price == null) missing.push(product);
+    else if (r.from) fallback.push({ product, source: r.from });
+    return r.price;
+  };
+  const out = get(link.output);
   let cost = 0;
   for (const i of link.inputs) {
-    const p = monthlyPrice(i.product, source, ym) ?? monthlyPrice(i.product, 'ime', ym);
-    if (p == null) return null;
-    cost += p * i.tons_per_ton;
+    const p = get(i.product);
+    if (p != null) cost += p * i.tons_per_ton;
   }
-  if (out == null) return null;
+  if (out == null || missing.length) return { spread: null, energy: null, margin: null, pct: null, out, fallback: [], missing };
   const spread = out - cost;
   let energy = link.gas_m3 * tariff('gas', ym) + link.elec_kwh * tariff('elec', ym);
   if (method === 'actual') {
-    if (tOf(ym) < 24) return { spread, energy: null, margin: null, pct: null, out };
+    if (tOf(ym) < 24) return { spread, energy: null, margin: null, pct: null, out, fallback, missing };
     energy *= 0.95 + 0.35 * (0.5 + 0.5 * noise(`k${link.code}${ym}`));
   }
   const margin = spread - energy;
-  return { spread, energy, margin, pct: (margin / out) * 100, out };
+  return { spread, energy, margin, pct: (margin / out) * 100, out, fallback, missing };
 }
 
 export function overview(p: { source: string; ref: string; method: string; unit: string }): T.Overview {
@@ -438,11 +461,13 @@ export function overview(p: { source: string; ref: string; method: string; unit:
       name_fa: l.name_fa,
       output: l.output,
       inputs: clone(l.inputs),
-      spread: conv(m?.spread),
-      energy_cost: conv(m?.energy),
-      margin: conv(m?.margin),
-      margin_pct: m?.pct == null ? null : round(m.pct, 2),
-      ym: m ? ym : null,
+      spread: conv(m.spread),
+      energy_cost: conv(m.energy),
+      margin: conv(m.margin),
+      margin_pct: m.pct == null ? null : round(m.pct, 2),
+      ym: m.spread == null ? null : ym,
+      fallback: m.spread == null ? [] : m.fallback,
+      missing: m.spread == null ? m.missing : [],
     };
   });
   return {
@@ -567,6 +592,19 @@ export function ratioPair(p: { a: string; b: string; source_a: string; source_b:
 }
 
 // ---------------------------------------------------------------- margins
+function countFallback(rows: { spread: number | null; fallback: T.LinkFallback[] }[]): T.MarginFallback[] {
+  const n = new Map<string, T.MarginFallback>();
+  for (const r of rows) {
+    if (r.spread == null) continue;
+    for (const f of r.fallback) {
+      const k = `${f.product}|${f.source}`;
+      const cur = n.get(k) ?? { product: f.product, source: f.source, months: 0 };
+      cur.months++;
+      n.set(k, cur);
+    }
+  }
+  return [...n.values()];
+}
 export function margins(p: { method: string; unit: string; source: string; from?: string; to?: string }): T.MarginsResponse {
   session();
   const x = monthsIn(p.from, p.to).filter((m) => m <= LAST_COMPLETE);
@@ -577,10 +615,11 @@ export function margins(p: { method: string; unit: string; source: string; from?
       code: l.code,
       name_fa: l.name_fa,
       output: l.output,
-      spread: rows.map((r, i) => conv(r?.spread, x[i])),
-      energy: rows.map((r, i) => conv(r?.energy, x[i])),
-      margin: rows.map((r, i) => conv(r?.margin, x[i])),
-      margin_pct: rows.map((r) => (r?.pct == null ? null : round(r.pct, 2))),
+      spread: rows.map((r, i) => conv(r.spread, x[i])),
+      energy: rows.map((r, i) => conv(r.energy, x[i])),
+      margin: rows.map((r, i) => conv(r.margin, x[i])),
+      margin_pct: rows.map((r) => (r.pct == null ? null : round(r.pct, 2))),
+      fallback: countFallback(rows),
     };
   });
   const calibration: T.CalibrationRow[] = [];

@@ -75,7 +75,7 @@ export function MappingQueue() {
                     <th>بازار</th>
                     <th>اولویت</th>
                     <th>شاخص</th>
-                    <th />
+                    <th className="sticky-end" />
                   </tr>
                 </thead>
                 <tbody>
@@ -122,7 +122,7 @@ function MappingRow({ r }: { r: UnmappedName }) {
   });
   return (
     <tr>
-      <td style={{ whiteSpace: 'normal', minWidth: 160 }}>{r.raw_name}</td>
+      <td style={{ whiteSpace: 'normal', minWidth: 130 }}>{r.raw_name}</td>
       <td>{r.company ?? ''}</td>
       <td className="n">{num(r.count)}</td>
       <td>{jDate(r.last_seen)}</td>
@@ -130,11 +130,11 @@ function MappingRow({ r }: { r: UnmappedName }) {
         <input className="ltr" aria-label="دسته" value={category} onChange={(e) => setCategory(e.target.value)} style={{ width: 80 }} />
       </td>
       <td>
-        <input aria-label="الگوی قاعده (عبارت منظم)" value={pattern} onChange={(e) => setPattern(e.target.value)} style={{ minWidth: 170 }} aria-invalid={!!err} />
+        <input aria-label="الگوی قاعده (عبارت منظم)" value={pattern} onChange={(e) => setPattern(e.target.value)} style={{ width: 150 }} aria-invalid={!!err} />
         {err && <div className="form-error small">الگو نامعتبر است</div>}
       </td>
       <td>
-        <select aria-label="محصول" value={product} onChange={(e) => setProduct(e.target.value)}>
+        <select aria-label="محصول" value={product} onChange={(e) => setProduct(e.target.value)} style={{ maxWidth: 150 }}>
           <option value="">— انتخاب —</option>
           {products.map((p) => (
             <option key={p.value} value={p.value}>
@@ -159,12 +159,12 @@ function MappingRow({ r }: { r: UnmappedName }) {
       <td style={{ textAlign: 'center' }}>
         <input type="checkbox" aria-label="شاخص قیمت محصول" checked={bench} onChange={(e) => setBench(e.target.checked)} />
       </td>
-      <td>
+      <td className="sticky-end">
         <button className="btn small primary" disabled={!product || (!pattern.trim() && !category.trim()) || !!err || m.isPending} onClick={() => m.mutate()}>
           ایجاد قاعده
-        </button>{' '}
-        {m.isSuccess && <span className="form-ok">{faDigits(m.data.mapped_rows)} ردیف نگاشت شد</span>}
-        {m.isError && <span className="form-error">{errorText(m.error)}</span>}
+        </button>
+        {m.isSuccess && <div className="form-ok small">{faDigits(m.data.mapped_rows)} ردیف نگاشت شد</div>}
+        {m.isError && <div className="form-error small" style={{ whiteSpace: 'normal', maxWidth: 220 }}>{errorText(m.error)}</div>}
       </td>
     </tr>
   );
@@ -203,6 +203,7 @@ function RulesList({ source }: { source: string }) {
               {
                 key: 'd',
                 label: '',
+                stickyEnd: true,
                 render: (r) => (
                   <button
                     className="btn small danger"
@@ -372,6 +373,7 @@ export function NationalStats() {
                       {
                         key: 'd',
                         label: '',
+                        stickyEnd: true,
                         render: (r) => (
                           <button className="btn small danger" disabled={del.isPending} onClick={() => confirm('این ردیف حذف شود؟') && del.mutate(r.id)}>
                             حذف
@@ -390,12 +392,13 @@ export function NationalStats() {
         title="بارگذاری فایل آمار ملی"
         hint="ستون‌ها: product, year, month, measure, cumulative_value, source_note — ردیف‌ها به‌صورت پیش‌نویس ذخیره می‌شوند."
         upload={admin.uploadNationalStats}
+        template="/api/admin/national-stats/template"
       />
     </>
   );
 }
 
-function UploadPanel({ title, hint, upload }: { title: string; hint: string; upload: (f: File) => Promise<UploadResult> }) {
+function UploadPanel({ title, hint, upload, template }: { title: string; hint: string; upload: (f: File) => Promise<UploadResult>; template: string }) {
   const qc = useQueryClient();
   const [file, setFile] = useState<File | null>(null);
   const m = useMutation({ mutationFn: (f: File) => upload(f), onSuccess: () => qc.invalidateQueries() });
@@ -416,6 +419,9 @@ function UploadPanel({ title, hint, upload }: { title: string; hint: string; upl
         <button className="btn primary" type="submit" disabled={!file || m.isPending}>
           بارگذاری
         </button>
+        <a className="btn" href={template} download>
+          دریافت قالب Excel
+        </a>
         <MutationMsg m={m} />
       </form>
       {m.data && (
@@ -527,8 +533,9 @@ export function ManualPrices() {
                 { key: 'l', label: 'محل', render: (r) => r.location ?? '' },
                 { key: 'n', label: 'یادداشت', render: (r) => r.note ?? '' },
                 {
-                  key: 'd',
+                  key: 'del',
                   label: '',
+                  stickyEnd: true,
                   render: (r) => (
                     <button className="btn small danger" disabled={del.isPending} onClick={() => confirm('این قیمت حذف شود؟') && del.mutate(r.id)}>
                       حذف
@@ -544,6 +551,7 @@ export function ManualPrices() {
         title="بارگذاری فایل قیمت"
         hint="ستون‌ها: product، source (bazaar|global)، date (1405/09/15)، price (هر تن)، currency (IRR|USD)، basis (ex_vat|inc_vat)، location، note"
         upload={admin.uploadPrices}
+        template="/api/admin/prices/template"
       />
     </>
   );

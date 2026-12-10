@@ -5,6 +5,8 @@ export interface Column<R> {
   label: ReactNode;
   numeric?: boolean;
   sticky?: boolean;
+  /** Keep the column visible at the inline end (left in RTL) while the table scrolls: actions and links. */
+  stickyEnd?: boolean;
   render: (row: R, index: number) => ReactNode;
   /** Plain value for CSV export (raw numbers, Latin digits). Omit to leave the column out. */
   csv?: (row: R, index: number) => string | number | null | undefined;
@@ -37,7 +39,7 @@ export function DataTable<R>({ columns, rows, rowKey, caption, tall, rowClass, c
           <thead>
             <tr>
               {columns.map((c) => (
-                <th key={c.key} scope="col" className={[c.numeric ? 'n' : '', c.sticky ? 'sticky-col' : ''].join(' ').trim() || undefined}>
+                <th key={c.key} scope="col" className={cellClass(c)}>
                   {c.label}
                 </th>
               ))}
@@ -47,7 +49,7 @@ export function DataTable<R>({ columns, rows, rowKey, caption, tall, rowClass, c
             {rows.map((r, i) => (
               <tr key={rowKey(r, i)} className={rowClass?.(r)}>
                 {columns.map((c) => (
-                  <td key={c.key} className={[c.numeric ? 'n' : '', c.sticky ? 'sticky-col' : ''].join(' ').trim() || undefined}>
+                  <td key={c.key} className={cellClass(c)}>
                     {c.render(r, i)}
                   </td>
                 ))}
@@ -58,6 +60,10 @@ export function DataTable<R>({ columns, rows, rowKey, caption, tall, rowClass, c
       </div>
     </div>
   );
+}
+
+function cellClass<R>(c: Column<R>): string | undefined {
+  return [c.numeric ? 'n' : '', c.sticky ? 'sticky-col' : '', c.stickyEnd ? 'sticky-end' : ''].join(' ').trim() || undefined;
 }
 
 export function downloadCsv<R>(name: string, columns: Column<R>[], rows: R[]) {

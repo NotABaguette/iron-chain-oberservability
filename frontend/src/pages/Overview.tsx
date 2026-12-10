@@ -1,10 +1,11 @@
-import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { getOverview } from '../api/client';
 import type { EnergyMethod, Overview as OverviewData, OverviewLink, OverviewNode, Product } from '../api/types';
 import { GlobalControls } from '../components/Controls';
 import { DataTable } from '../components/DataTable';
+import { FallbackNote, MissingText, useFallbackText } from '../components/Fallback';
 import { Page } from '../components/Layout';
 import { Empty, Q } from '../components/States';
 import { DASH, jDate, money, moneyUnit, moneyWithUnit, pct, pctFrac, rial } from '../fa';
@@ -335,7 +336,7 @@ function ChainFlow({ d, products, byCode, method, source }: { d: OverviewData; p
     return (
       <div key={code} onMouseEnter={() => setHover(code)} onMouseLeave={() => setHover(null)}>
         {incoming(code).map((l) => (
-          <LinkTag key={l.code} l={l} unit={d.unit} byCode={byCode} method={method} baseYm={d.ym} />
+          <LinkTag key={l.code} l={l} unit={d.unit} byCode={byCode} method={method} baseYm={d.ym} source={source} />
         ))}
         <NodeCard
           n={n}
@@ -394,7 +395,10 @@ function ChainFlow({ d, products, byCode, method, source }: { d: OverviewData; p
 }
 
 /** Why a link shows no spread or no margin, in words. */
-function linkGap(l: OverviewLink, byCode: Map<string, OverviewNode>, method: EnergyMethod): { text: string; to?: string } | null {
+function linkGap(l: OverviewLink, byCode: Map<string, OverviewNode>, method: EnergyMethod, baseYm: string | null): { text: ReactNode; to?: string } | null {
+  if (l.spread == null && l.missing && l.missing.length > 0) {
+    return { text: <MissingText missing={l.missing} when={baseYm ? jDate(baseYm) : 'آخرین ماه کامل'} /> };
+  }
   if (l.spread == null) {
     const missing = [l.output, ...l.inputs.map((i) => i.product)].filter((c) => byCode.get(c)?.price == null).map((c) => byCode.get(c)?.name_fa ?? c);
     if (missing.length) return { text: `قیمت ${missing.join(' و ')} در ۱۲ ماه اخیر در این منبع ثبت نشده است` };
@@ -408,8 +412,8 @@ function linkGap(l: OverviewLink, byCode: Map<string, OverviewNode>, method: Ene
   return null;
 }
 
-function LinkTag({ l, unit, byCode, method, baseYm }: { l: OverviewLink; unit: string; byCode: Map<string, OverviewNode>; method: EnergyMethod; baseYm: string | null }) {
-  const gap = linkGap(l, byCode, method);
+function LinkTag({ l, unit, byCode, method, baseYm, source }: { l: OverviewLink; unit: string; byCode: Map<string, OverviewNode>; method: EnergyMethod; baseYm: string | null; source: string }) {
+  const gap = linkGap(l, byCode, method, baseYm);
   return (
     <div className="link-tag">
       <span className="lt-name">{l.name_fa}</span>
@@ -432,6 +436,7 @@ function LinkTag({ l, unit, byCode, method, baseYm }: { l: OverviewLink; unit: s
               </span>
             )}
           </div>
+          <FallbackNote fb={l.fallback} chosen={source} className="lt-fallback" />
         </>
       )}
     </div>
@@ -520,6 +525,7 @@ function NodeCard({
 
 function LinksTable({ d, byCode, method }: { d: OverviewData; byCode: Map<string, OverviewNode>; method: EnergyMethod }) {
   const meta = useMeta();
+  const fbText = useFallbackText();
   const name = (c: string) => meta.data?.products.find((p) => p.code === c)?.name_fa ?? c;
   return (
     <DataTable
@@ -549,10 +555,19 @@ function LinksTable({ d, byCode, method }: { d: OverviewData; byCode: Map<string
           key: 'why',
           label: 'توضیح',
           render: (l) => {
-            const g = linkGap(l, byCode, method);
-            if (!g) return '';
-            return <span className="small muted" style={{ whiteSpace: 'normal' }}>{g.to ? <Link to={g.to}>{g.text}</Link> : g.text}</span>;
+            const g = linkGap(l, byCode, method, d.ym);
+            const fb = l.spread == null ? null : fbText(l.fallback);
+            if (!g && !fb) return '';
+            return (
+              <span className="small muted" style={{ whiteSpace: 'normal', display: 'block', minWidth: 220 }}>
+                {g && (g.to ? <Link to={g.to}>{g.text}</Link> : g.text)}
+                {g && fb && <br />}
+                {fb}
+              </span>
+            );
           },
+          csv: (l) => [l.spread == null && l.missing?.length ? `missing: ${l.missing.join(' ')}` : '', l.spread == null ? '' : (l.fallback ?? []).map((f) => `${f.product}<-${f.source}`).join(' ')].filter(Boolean).join('; '),
+          csvLabel: 'note',
         },
       ]}
     />

@@ -64,7 +64,7 @@ function Links() {
                   <th className="n">گاز (مترمکعب/تن)</th>
                   <th className="n">برق (کیلووات‌ساعت/تن)</th>
                   <th>یادداشت</th>
-                  <th />
+                  <th className="sticky-end" />
                 </tr>
               </thead>
               <tbody>
@@ -139,7 +139,7 @@ function LinkRow({ l }: { l: AdminLink }) {
       <td>
         <input aria-label={`یادداشت ${l.name_fa}`} value={note} onChange={(e) => setNote(e.target.value)} style={{ minWidth: 150 }} />
       </td>
-      <td>
+      <td className="sticky-end">
         <button className="btn small primary" onClick={() => m.mutate()} disabled={m.isPending || inputs.length === 0}>
           ذخیره
         </button>{' '}
@@ -213,6 +213,7 @@ function Tariffs() {
               {
                 key: 'd',
                 label: '',
+                stickyEnd: true,
                 render: (r) => (
                   <button className="btn small danger" onClick={() => confirm('این تعرفه حذف شود؟') && del.mutate(r.id)} disabled={del.isPending}>
                     حذف
@@ -304,6 +305,7 @@ function OfficialRatios() {
               {
                 key: 'd',
                 label: '',
+                stickyEnd: true,
                 render: (r) => (
                   <button className="btn small danger" onClick={() => confirm('این نسبت رسمی حذف شود؟') && del.mutate(r.id)}>
                     حذف
@@ -404,7 +406,7 @@ function Users() {
                   <th>نقش</th>
                   <th>فعال</th>
                   <th>رمز جدید (اختیاری)</th>
-                  <th />
+                  <th className="sticky-end" />
                 </tr>
               </thead>
               <tbody>
@@ -447,7 +449,7 @@ function UserRow({ u }: { u: AdminUser }) {
       <td>
         <input type="password" autoComplete="new-password" aria-label={`رمز جدید ${u.username}`} value={password} onChange={(e) => setPassword(e.target.value)} />
       </td>
-      <td>
+      <td className="sticky-end">
         <button className="btn small primary" onClick={() => m.mutate()} disabled={m.isPending}>
           ذخیره
         </button>{' '}

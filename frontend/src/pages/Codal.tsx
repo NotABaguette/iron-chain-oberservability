@@ -124,6 +124,7 @@ function BilletBody({ d, unit, scale }: { d: CodalBilletResponse; unit: string; 
           {
             key: 'link',
             label: 'گزارش',
+            stickyEnd: true,
             render: (r) =>
               r.url ? (
                 <a href={codalHref(r.url)!} target="_blank" rel="noopener noreferrer" title={`شماره پیگیری ${r.tracing_no ?? ''}`}>
@@ -295,6 +296,7 @@ function LettersSection() {
               {
                 key: 'u',
                 label: 'لینک',
+                stickyEnd: true,
                 render: (r) =>
                   r.url ? (
                     <a href={codalHref(r.url)!} target="_blank" rel="noopener noreferrer">

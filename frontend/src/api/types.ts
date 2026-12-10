@@ -98,6 +98,19 @@ export interface OverviewLink {
   margin: Num;
   margin_pct: Pct; // percent, e.g. 24.0
   ym: string | null;
+  /** Products of this link priced from another source in month `ym` (absent on older backends). */
+  fallback?: LinkFallback[];
+  /** Product codes without a usable price when the link has no spread (`ym` null). */
+  missing?: string[];
+}
+/** A chain-link product priced from a source other than the chosen one. */
+export interface LinkFallback {
+  product: string;
+  source: string;
+}
+export interface MarginFallback extends LinkFallback {
+  /** Number of months of the returned range that used this fallback. */
+  months: number;
 }
 export interface Overview {
   ym: string | null;
@@ -163,6 +176,8 @@ export interface MarginLinkSeries {
   energy: Num[];
   margin: Num[];
   margin_pct: Pct[]; // percent of the output price, e.g. 24.0
+  /** Per product priced from another source: how many months of the range used it (absent on older backends). */
+  fallback?: MarginFallback[];
 }
 export interface CalibrationRow {
   ticker: string;

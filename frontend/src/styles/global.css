@@ -363,13 +363,17 @@ select { padding-inline-end: 24px; }
 .refetching { opacity: 0.55; transition: opacity 0.15s; }
 
 /* ---------------------------------------------------------------- tables */
+/* Wide tables scroll inside their card. The box never grows taller than the viewport, so its
+   horizontal scrollbar is reachable without first scrolling the page past the table; the start of
+   each row (right, in RTL) is what shows first, and action/link columns stay pinned at the end. */
 .table-wrap {
   overflow: auto;
-  max-height: 460px;
+  max-height: min(460px, calc(100vh - 96px));
   border: 1px solid var(--border);
   border-radius: var(--radius);
+  overscroll-behavior-x: contain;
 }
-.table-wrap.tall { max-height: 640px; }
+.table-wrap.tall { max-height: min(640px, calc(100vh - 96px)); }
 table.data { border-collapse: separate; border-spacing: 0; width: 100%; font-size: 13px; }
 table.data th, table.data td {
   padding: 5px 10px;
@@ -393,6 +397,17 @@ table.data th.sticky-col, table.data td.sticky-col {
   z-index: 1;
 }
 table.data thead th.sticky-col { z-index: 2; background: var(--surface-2); }
+table.data th.sticky-end, table.data td.sticky-end {
+  position: sticky;
+  inset-inline-end: 0;
+  background: var(--surface);
+  z-index: 1;
+  border-inline-start: 1px solid var(--border);
+}
+table.data thead th.sticky-end { z-index: 2; background: var(--surface-2); }
+table.data tr.flag td.sticky-col, table.data tr.flag td.sticky-end { background: color-mix(in srgb, var(--warning) 14%, var(--surface)); }
+/* long header labels wrap instead of widening the table */
+table.data thead th { white-space: normal; min-width: 5em; vertical-align: bottom; }
 table.data td.n, table.data th.n {
   direction: ltr;
   text-align: left;
@@ -485,6 +500,7 @@ table.heat td.cell button:hover { box-shadow: inset 0 0 0 2px var(--text); }
 }
 .link-tag .lt-name { color: var(--text); font-weight: 600; }
 .link-tag .lt-gap { color: var(--text-2); font-style: italic; }
+.link-tag .lt-fallback { margin-top: 2px; padding-top: 2px; border-top: 1px dashed var(--border-strong); color: var(--text-2); }
 .flow-edge { fill: none; stroke: var(--axis); stroke-width: 1.5; }
 .flow-edge.hl { stroke: var(--accent); stroke-width: 2; }
 .out-list { margin: 4px 0 0; padding-inline-start: 18px; font-size: 13px; }

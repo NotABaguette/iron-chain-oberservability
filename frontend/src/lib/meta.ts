@@ -29,6 +29,12 @@ export function useProductNames(): (code: string) => string {
   return (code: string) => meta.data?.products.find((p) => p.code === code)?.name_fa ?? code;
 }
 
+/** Source code → Persian name from /api/meta (never hard-coded). */
+export function useSourceNames(): (code: string) => string {
+  const meta = useMeta();
+  return (code: string) => meta.data?.sources.find((s) => s.code === code)?.name_fa ?? code;
+}
+
 export function useMonths(): string[] {
   const meta = useMeta();
   return meta.data ? monthRange(meta.data.months.min, meta.data.months.max) : [];
