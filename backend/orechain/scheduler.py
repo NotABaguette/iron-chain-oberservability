@@ -467,10 +467,12 @@ def pid_alive(pid: int) -> bool:
 
 
 def lock_owner_alive(pid: int) -> bool:
-    """``pid_alive``, and on Linux also that the process is an ``orechain`` one.
+    """``pid_alive``, and on Linux also that the process is an ``orechain scheduler`` one.
 
     After a reboot or a container restart a stale lock's PID is often reused by an
     unrelated process; without this check the scheduler would refuse to start for good.
+    The arguments are compared one by one: a process merely running from a folder named
+    orechain (``/opt/orechain/...``, such as the web server) is not the lock's owner.
     """
     if not pid_alive(pid):
         return False
@@ -478,7 +480,9 @@ def lock_owner_alive(pid: int) -> bool:
         cmdline = Path(f"/proc/{pid}/cmdline").read_bytes()
     except OSError:  # no /proc (Windows, macOS) or not readable: trust pid_alive
         return True
-    return b"orechain" in cmdline
+    args = cmdline.split(b"\0")
+    is_orechain = any(a == b"orechain" or a.endswith(b"/orechain") for a in args)
+    return is_orechain and b"scheduler" in args
 
 
 class SchedulerLock:

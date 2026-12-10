@@ -7,7 +7,9 @@ import logging
 import os
 import subprocess
 import sys
+import time
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 import pytest
 
@@ -297,13 +299,26 @@ def test_cli_scheduler_options():
         p.parse_args(["scheduler", "--job", "nope"])
 
 
+def _started(proc: subprocess.Popen) -> subprocess.Popen:
+    """Wait until the child has exec'd: until then /proc shows the parent's command line."""
+    deadline = time.monotonic() + 10
+    while b"time.sleep" not in Path(f"/proc/{proc.pid}/cmdline").read_bytes():
+        assert time.monotonic() < deadline, "child process did not start"
+        time.sleep(0.01)
+    return proc
+
+
 @pytest.mark.skipif(not sys.platform.startswith("linux"), reason="/proc check is Linux-only")
 def test_stale_lock_with_reused_pid_is_replaced(tmp_path):
     path = tmp_path / "scheduler.lock"
-    other = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"])
-    ours = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)", "orechain"])
+    sleep = [sys.executable, "-c", "import time; time.sleep(30)"]
+    other = _started(subprocess.Popen(sleep))
+    # same folder name as an install in /opt/orechain, but not the scheduler (e.g. the web server)
+    web = _started(subprocess.Popen(sleep + ["/opt/orechain/backend", "-m", "orechain", "serve"]))
+    ours = _started(subprocess.Popen(sleep + ["-m", "orechain", "scheduler"]))
     try:
         assert sch.pid_alive(other.pid)
+        assert not sch.lock_owner_alive(web.pid)
         assert not sch.lock_owner_alive(other.pid)  # alive, but not an orechain process
         assert sch.lock_owner_alive(ours.pid)
         path.write_text(json.dumps({"pid": other.pid}), encoding="utf-8")
@@ -315,7 +330,7 @@ def test_stale_lock_with_reused_pid_is_replaced(tmp_path):
         with pytest.raises(sch.LockHeld):
             sch.SchedulerLock(path).acquire()
     finally:
-        for p in (other, ours):
+        for p in (other, web, ours):
             p.kill()
             p.wait()
 
