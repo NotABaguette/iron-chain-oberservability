@@ -37,6 +37,8 @@ function patternError(p: string): string | null {
 export function MappingQueue() {
   const [source, setSource] = useLocalParam('msource', 'ime');
   const q = useQuery({ queryKey: ['admin', 'unmapped', source], queryFn: () => admin.unmapped(source) });
+  // the row leaves the queue once its rule maps it, so the confirmation is shown above the table
+  const [created, setCreated] = useState<{ raw: string; rows: number } | null>(null);
   return (
     <>
       <div className="panel">
@@ -59,6 +61,11 @@ export function MappingQueue() {
           «الگو» یک عبارت منظم (regex) است که روی نام نرمال‌شده (ارقام لاتین، ی و ک یکسان، بدون نیم‌فاصله) و بدون حساسیت به حروف بزرگ و کوچک بررسی می‌شود.
           پیش‌فرض، دقیقاً همان نام است؛ برای پوشش چند نام آن را کوتاه کنید (مثلاً <span className="ltr">میلگرد|A3</span>). «دسته» دقیق است یا پیشوندی که با * تمام شود.
         </p>
+        {created && (
+          <p className="form-ok" role="status">
+            قاعده برای «{created.raw}» ساخته شد؛ {faDigits(created.rows)} ردیف نگاشت شد.
+          </p>
+        )}
         <Q q={q} isEmpty={(d) => d.length === 0} empty={<Empty title="صف نگاشت خالی است" hint="همه نام‌های دریافتی از این منبع به محصولی نگاشت شده‌اند." />}>
           {(rows) => (
             <div className="table-wrap tall">
@@ -82,7 +89,7 @@ export function MappingQueue() {
                   {[...rows]
                     .sort((a, b) => b.count - a.count)
                     .map((r) => (
-                      <MappingRow key={`${r.source}|${r.raw_name}|${r.category ?? ''}|${r.company ?? ''}`} r={r} />
+                      <MappingRow key={`${r.source}|${r.raw_name}|${r.category ?? ''}|${r.company ?? ''}`} r={r} onCreated={(rows) => setCreated({ raw: r.raw_name, rows })} />
                     ))}
                 </tbody>
               </table>
@@ -95,7 +102,7 @@ export function MappingQueue() {
   );
 }
 
-function MappingRow({ r }: { r: UnmappedName }) {
+function MappingRow({ r, onCreated }: { r: UnmappedName; onCreated: (mappedRows: number) => void }) {
   const qc = useQueryClient();
   const products = useProductOptions();
   const [category, setCategory] = useState(r.category ?? '');
@@ -118,7 +125,10 @@ function MappingRow({ r }: { r: UnmappedName }) {
         priority: Number(priority) || 0,
         note: `از صف نگاشت: ${r.raw_name}`,
       }),
-    onSuccess: () => qc.invalidateQueries(),
+    onSuccess: (res) => {
+      onCreated(res.mapped_rows);
+      qc.invalidateQueries();
+    },
   });
   return (
     <tr>

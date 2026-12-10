@@ -348,7 +348,7 @@ function Runs() {
               { key: 'r', label: 'ردیف', numeric: true, render: (r) => num(r.rows) },
               { key: 'st', label: 'شروع', render: (r) => <span className="ltr">{r.started_at ? faDigits(r.started_at) : ''}</span> },
               { key: 'f', label: 'پایان', render: (r) => <span className="ltr">{r.finished_at ? faDigits(r.finished_at) : ''}</span> },
-              { key: 'e', label: 'خطا', render: (r) => (r.error ? <span className="down" style={{ whiteSpace: 'normal' }}>{r.error}</span> : '') },
+              { key: 'e', label: 'خطا', render: (r) => (r.error ? <span className="down wrap-cell">{r.error}</span> : '') },
             ]}
           />
         )}

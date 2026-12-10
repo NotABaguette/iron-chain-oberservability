@@ -121,6 +121,7 @@ function BilletBody({ d, unit, scale }: { d: CodalBilletResponse; unit: string; 
           { key: 'du', label: 'نرخ داخلی (دلار/تن)', numeric: true, render: (r) => usd(r.domestic_rate_usd), csv: (r) => r.domestic_rate_usd },
           { key: 'eu', label: 'نرخ صادراتی (دلار/تن)', numeric: true, render: (r) => usd(r.export_rate_usd), csv: (r) => r.export_rate_usd },
           { key: 'bu', label: 'میانگین وزنی (دلار/تن)', numeric: true, render: (r) => usd(r.blend_rate_usd), csv: (r) => r.blend_rate_usd },
+          { key: 'am', label: 'اصلاحیه', render: (r) => (r.is_amendment ? <span className="badge warn">اصلاحیه</span> : ''), csv: (r) => (r.is_amendment ? 'yes' : '') },
           {
             key: 'link',
             label: 'گزارش',
@@ -135,7 +136,6 @@ function BilletBody({ d, unit, scale }: { d: CodalBilletResponse; unit: string; 
               ),
             csv: (r) => codalHref(r.url),
           },
-          { key: 'am', label: 'اصلاحیه', render: (r) => (r.is_amendment ? <span className="badge warn">اصلاحیه</span> : ''), csv: (r) => (r.is_amendment ? 'yes' : '') },
         ]}
       />
     </>

@@ -538,7 +538,7 @@ function LinksTable({ d, byCode, method }: { d: OverviewData; byCode: Map<string
         {
           key: 'io',
           label: 'ورودی ← خروجی',
-          render: (l) => `${l.inputs.map((i) => `${name(i.product)} ×${new Intl.NumberFormat('fa-IR').format(i.tons_per_ton)}`).join(' + ')} ← ${name(l.output)}`,
+          render: (l) => <span className="wrap-cell">{`${l.inputs.map((i) => `${name(i.product)} ×${new Intl.NumberFormat('fa-IR').format(i.tons_per_ton)}`).join(' + ')} ← ${name(l.output)}`}</span>,
         },
         { key: 'spread', label: 'اختلاف قیمت', numeric: true, render: (l) => money(l.spread, d.unit), csv: (l) => l.spread },
         { key: 'energy', label: 'هزینه انرژی', numeric: true, render: (l) => money(l.energy_cost, d.unit), csv: (l) => l.energy_cost },
@@ -559,7 +559,7 @@ function LinksTable({ d, byCode, method }: { d: OverviewData; byCode: Map<string
             const fb = l.spread == null ? null : fbText(l.fallback);
             if (!g && !fb) return '';
             return (
-              <span className="small muted" style={{ whiteSpace: 'normal', display: 'block', minWidth: 220 }}>
+              <span className="small muted wrap-cell">
                 {g && (g.to ? <Link to={g.to}>{g.text}</Link> : g.text)}
                 {g && fb && <br />}
                 {fb}

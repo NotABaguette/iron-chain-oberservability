@@ -408,6 +408,8 @@ table.data thead th.sticky-end { z-index: 2; background: var(--surface-2); }
 table.data tr.flag td.sticky-col, table.data tr.flag td.sticky-end { background: color-mix(in srgb, var(--warning) 14%, var(--surface)); }
 /* long header labels wrap instead of widening the table */
 table.data thead th { white-space: normal; min-width: 5em; vertical-align: bottom; }
+/* long free text (errors, notes, formulas) wraps inside a bounded width */
+table.data .wrap-cell { display: block; white-space: normal; overflow-wrap: anywhere; min-width: 180px; max-width: 360px; }
 table.data td.n, table.data th.n {
   direction: ltr;
   text-align: left;
