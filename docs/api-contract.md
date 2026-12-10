@@ -15,7 +15,7 @@ Shared between the backend API and the frontend. Change it here first, then in c
 - Every field ending in `_pct` is a percentage (3.1 means 3.1%). This includes `change_pct`, `margin_pct`, `gap_pct`, `share_pct`, `min_pct`, `max_pct`. Ratio values (`ratio_to_ref`, ratio series, the matrix) are plain fractions (0.22 = 22%).
 - Every series endpoint accepts optional `from` and `to` (Jalali months). An empty or missing `products` parameter means all products.
 - Units: prices and rates are rial per ton (or USD per ton). Codal `amount` fields are million rial. Codal energy: electricity quantity in MWh and rate in rial per MWh, gas and water quantity in m³ and rate in rial per m³. Tonnages (production, sales, balance figures, volumes) are tons.
-- **Fallback prices for chain links.** Spreads and margins (`/api/overview` `links`, `/api/margins`) take every input and output price from the chosen `source`. A product that has **no price at all in that source in the 12 months ending at the month being computed** is priced, for that month, from the first other source that has a price for that month, in the order `ime`, `codal`, `bazaar`, `global`. A product the chosen source does cover keeps its gaps (a month without trades is not patched from another source). Every use of a fallback is reported in a `fallback` array (see below); the node prices, price series and ratios are never substituted.
+- **Fallback prices for chain links.** Spreads and margins (`/api/overview` `links`, `/api/margins`) take every input and output price from the chosen `source`. A product that has **no price at all in that source in the 12 months ending at the month being computed** is priced, for that month, from the first other source that has a price for that month, in the order `ime`, `codal`, `bazaar`, `global`. A product the chosen source does cover keeps its gaps (a month without trades is not patched from another source). A link is computed for a month only when at least one of its prices (an input or the output) comes from the chosen source; a link that would be priced entirely from other sources has no spread for that month. Every use of a fallback is reported in a `fallback` array (see below); the node prices, price series and ratios are never substituted.
 - `parse_status` values: `pending`, `parsed`, `needs_review`, `failed`, `deferred`.
 - Admin list endpoints return arrays of rows that always carry an integer `id` (links are keyed by `code`).
 
@@ -60,7 +60,7 @@ Shared between the backend API and the frontend. Change it here first, then in c
              "missing": []}]
 }
 ```
-`links[].fallback` lists the products of that link priced from another source in month `ym` (empty array when none). `links[].missing` lists the product codes (inputs or output) that have no usable price in the latest complete month when the link has no spread at all (`ym` null); empty otherwise.
+`links[].fallback` lists the products of that link priced from another source in month `ym` (empty array when none). `links[].missing` lists the product codes (inputs or output) that have no usable price in the latest complete month when the link has no spread at all (`ym` null) — all of the link's products when none of them is priced by the chosen source; empty otherwise.
 
 `price` is the latest complete month's value for the chosen source; `change_pct` is versus the previous month; `official` is `null` when no official ratio applies.
 
