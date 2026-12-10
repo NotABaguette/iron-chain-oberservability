@@ -46,6 +46,10 @@ Test suite: 177 passed on Linux (from `backend/`: `.venv/bin/python -X utf8 -m p
 4. Frontend fixes: action columns stay in view in wide tables, overlapping line-end labels are dropped in favour of the legend, long error texts wrap instead of widening the table.
 5. Linux install path that needs no internet on the server (offline bundle, setup/launch/backup scripts, systemd units, nginx sample), CI workflows, and the Persian runbook.
 
+### Install package for the server
+
+The "Release bundle" workflow builds `orechain-<version>-linux-x86_64.tar.gz` on GitHub, test-installs it with the network cut off and keeps it as the artifact `orechain-linux-x86_64` for 30 days. It runs on a tag `v*`, by hand (once the workflow is on `main`), and on any branch when the packaging files change. First green run: 2026-12-10, commit `f819a8f`, bundle `orechain-0.1.0-gf819a8f-linux-x86_64.tar.gz`. The cloud workspace may not push tags (refused), so no `v0.1.0` tag exists; the owner can create one on GitHub (Releases → Draft a new release). The nginx sample was tried on nginx 1.24 (Ubuntu 24.04) with a self-signed certificate: redirect, HTTP/2, login with a Secure cookie.
+
 The cloud workspace cannot reach ime.co.ir, codal.ir or tgju.org, so no collector was run from it and `data/` is byte-identical to the 2026-12-06 snapshot. The Codal billet rate shown (amount ÷ tonnage) was compared with the rate printed in the report for every month where both were at hand: equal to within one rial.
 
 ## Codal backfill — the main open item
@@ -107,4 +111,4 @@ Re-checked on the snapshot on 2026-12-10 after the changes above.
 9. Unmapped IME names: mixed baskets («سبد میلگرد و تیرآهن», «سبد مخلوط») and rails.
 10. Margins and price tables include the current, unfinished month (a partial month's trades); the overview uses the last complete month.
 11. There is no endpoint to delete a user (only deactivate).
-12. Not verified yet: the systemd units started on a real server (they pass `systemd-analyze verify`, and the offline install, web server, scheduler status and backup were run by hand from a freshly built bundle), nginx with the sample site, the Windows scripts after these changes, PostgreSQL.
+12. Not verified yet: the systemd units started on a real server (they pass `systemd-analyze verify`, and the offline install, web server, scheduler status and backup were run by hand from a freshly built bundle), the Windows scripts after these changes, PostgreSQL.
