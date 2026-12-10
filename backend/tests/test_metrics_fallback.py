@@ -246,3 +246,39 @@ def test_manual_price_write_invalidates_fallback(app_db):  # noqa: F811
     m = cl.get("/api/margins?source=ime").json()
     assert link(m, "dri_to_billet")["fallback"] == [
         {"product": "scrap", "source": "bazaar", "months": 1}]
+
+
+def test_link_entirely_from_other_sources_gets_no_spread(world):
+    # source=bazaar with no bazaar data: every price would be a fallback -> no spread anywhere
+    r = margins.margins(world, "norm", "rial", "bazaar", None, None)
+    assert r["x"] == []
+    assert all(lk["spread"] == [] and lk["fallback"] == [] for lk in r["links"])
+    o = overview.overview(world, "bazaar", "codal_domestic", "norm", "rial", TODAY)
+    lk = {x["code"]: x for x in o["links"]}
+    assert lk["billet_to_rebar"]["ym"] is None
+    # every price usable (from IME) but none from bazaar: all products listed
+    assert lk["billet_to_rebar"]["missing"] == ["billet", "rebar"]
+    assert lk["pellet_to_dri"]["missing"] == ["pellet", "dri"]
+    # none priced by bazaar (scrap has no price at all): still all products
+    assert lk["dri_to_billet"]["missing"] == ["dri", "scrap", "billet"]
+    # source=ime: dri and billet come from IME, so only the unpriced scrap is missing
+    o = overview.overview(world, "ime", "codal_domestic", "norm", "rial", TODAY)
+    assert link(o, "dri_to_billet")["missing"] == ["scrap"]
+
+
+def test_one_own_price_is_enough(world):
+    # bazaar rebar in 1405/08 only: billet_to_rebar gets a spread in 1405/08 (billet from IME)
+    # but not in 1405/07, where IME has both prices and bazaar has none.
+    obs(world, "rebar", "bazaar", "1405/08/06", 1_100_000_000)
+    commit(world)
+    r = margins.margins(world, "norm", "rial", "bazaar", "1405/07", "1405/08")
+    assert link(r, "billet_to_rebar")["spread"][0] is None
+    assert at(r, "billet_to_rebar", "spread", "1405/08") == pytest.approx(
+        1.1e9 - 1.03 * 875e6, abs=1)
+    assert link(r, "billet_to_rebar")["fallback"] == [
+        {"product": "billet", "source": "ime", "months": 1}]
+    assert all(link(r, c)["spread"] == [None, None] for c in ("slab_to_hrc", "pellet_to_dri"))
+    o = overview.overview(world, "bazaar", "codal_domestic", "norm", "rial", TODAY)
+    lk = link(o, "billet_to_rebar")
+    assert lk["ym"] == "1405/08" and lk["missing"] == []
+    assert lk["fallback"] == [{"product": "billet", "source": "ime"}]

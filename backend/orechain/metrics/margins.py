@@ -123,15 +123,15 @@ def link_spreads(session: Session, source: str) -> dict[str, dict[str, float]]:
 def missing_prices(session: Session, source: str, lk: dict, month: str) -> list[str]:
     """Inputs/output of ``lk`` with no usable price (own source or fallback) in ``month``.
 
-    When every product has a usable price but none from ``source`` (so the link gets no
-    spread), all of the link's products are returned.
+    When none of the link's products is priced by ``source`` in ``month`` (so the link
+    cannot get a spread), all of its products are returned.
     """
     prices = link_prices(session, source)
     codes = _link_codes(lk)
-    out = [c for c in codes if month not in prices.get(c, {})]
-    if not out and all(prices[c][month][1] != source for c in codes):
+    hits = {c: prices.get(c, {}).get(month) for c in codes}
+    if not any(h is not None and h[1] == source for h in hits.values()):
         return codes
-    return out
+    return [c for c in codes if hits[c] is None]
 
 
 # --- norm energy -------------------------------------------------------------------
