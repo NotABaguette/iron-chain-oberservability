@@ -46,7 +46,10 @@ def test_overview(c, q):
                                   "change_pct", "ratio_to_ref", "official", "last_week_price",
                                   "last_week_date", "volume"}
     assert set(o["links"][0]) == {"code", "name_fa", "output", "inputs", "spread",
-                                  "energy_cost", "margin", "margin_pct", "ym"}
+                                  "energy_cost", "margin", "margin_pct", "ym", "fallback",
+                                  "missing"}
+    assert all(isinstance(lk["fallback"], list) and isinstance(lk["missing"], list)
+               for lk in o["links"])
 
 
 @pytest.mark.parametrize("q", ["?products=billet,rebar&source=ime&unit=rial&grain=month",
@@ -89,7 +92,8 @@ def test_margins(c, method):
     assert set(r) == {"x", "unit", "method", "links", "calibration", "caveats"}
     for lk in r["links"]:
         assert set(lk) == {"code", "name_fa", "output", "spread", "energy", "margin",
-                           "margin_pct"}
+                           "margin_pct", "fallback"}
+        assert lk["fallback"] == []
         assert all(len(lk[k]) == len(r["x"]) for k in ("spread", "energy", "margin",
                                                        "margin_pct"))
     if method == "actual":

@@ -5,12 +5,12 @@ import importlib
 import re
 from typing import Any
 
-from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Response, UploadFile
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from orechain.api import uploads
+from orechain.api import templates, uploads
 from orechain.api.deps import (CurrentUser, get_db, product_id, record_write, require_editor,
                                v_enum, v_product, v_ym)
 from orechain.core.jalali import parse_jdate, parse_ym
@@ -56,6 +56,12 @@ def _int(v: Any, name: str, lo: int, hi: int) -> int:
     if f is None or f != int(f) or not lo <= f <= hi:
         raise ValueError(f"{name} باید عدد صحیح بین {lo} و {hi} باشد")
     return int(f)
+
+
+def _xlsx(data: bytes, filename: str) -> Response:
+    return Response(data, media_type=templates.XLSX_TYPE,
+                    headers={"Content-Disposition": f'attachment; filename="{filename}"',
+                             "Cache-Control": "no-store"})
 
 
 def _422(errors: list[str]) -> HTTPException:
@@ -455,13 +461,18 @@ def upsert_stats(body: list[dict[str, Any]], db: Session = Depends(get_db),
 @router.post("/national-stats/upload")
 def upload_stats(file: UploadFile = File(...), db: Session = Depends(get_db),
                  user: CurrentUser = Depends(require_editor)) -> dict:
-    rows = uploads.read_table(file)
-    uploads.check_columns(rows, ["product", "year", "month", "measure", "cumulative_value"])
+    header, rows = uploads.read_table(file)
+    uploads.check_columns(header, uploads.STAT_REQUIRED)
     res = uploads.import_rows(rows, _stat_validator(db), lambda g: _save_stats(db, user, g))
     if res["rows"]:
         record_write(db, user, "national_stat.upload",
                      f"{file.filename}: {res['rows']} rows (draft)")
     return res
+
+
+@router.get("/national-stats/template")
+def stats_template(db: Session = Depends(get_db)) -> Response:
+    return _xlsx(templates.national_stats_template(db), "national-stats-template.xlsx")
 
 
 class IdsBody(BaseModel):
@@ -601,12 +612,17 @@ def delete_price(pid: int, db: Session = Depends(get_db),
 @router.post("/prices/upload")
 def upload_prices(file: UploadFile = File(...), db: Session = Depends(get_db),
                   user: CurrentUser = Depends(require_editor)) -> dict:
-    rows = uploads.read_table(file)
-    uploads.check_columns(rows, ["product", "source", "date", "price"])
+    header, rows = uploads.read_table(file)
+    uploads.check_columns(header, uploads.PRICE_REQUIRED)
     res = uploads.import_rows(rows, _price_validator(db), lambda g: _save_prices(db, g))
     if res["rows"]:
         record_write(db, user, "price.upload", f"{file.filename}: {res['rows']} rows")
     return res
+
+
+@router.get("/prices/template")
+def prices_template(db: Session = Depends(get_db)) -> Response:
+    return _xlsx(templates.prices_template(db), "prices-template.xlsx")
 
 
 # --- collector runs ------------------------------------------------------------------

@@ -114,3 +114,25 @@ def test_dev_no_auth_refused_off_loopback(app_db, monkeypatch):
     config.reset_settings()
     rc = run(argparse.Namespace(host="192.168.1.10", port=8999, reload=False))
     assert rc == 2
+
+
+@pytest.mark.parametrize("value,secure", [(None, False), ("0", False), ("1", True),
+                                          ("true", True)])
+def test_cookie_secure_setting(app_db, monkeypatch, value, secure):
+    if value is None:
+        monkeypatch.delenv("ORECHAIN_COOKIE_SECURE", raising=False)
+    else:
+        monkeypatch.setenv("ORECHAIN_COOKIE_SECURE", value)
+    config.reset_settings()
+    try:
+        assert config.get_settings().cookie_secure is secure
+        c = TestClient(create_app(dev_no_auth=False, host="127.0.0.1"),
+                       base_url="https://testserver")
+        r = login(c, "ed")
+        assert r.status_code == 200
+        cookie = r.headers["set-cookie"].lower()
+        assert "orechain_session=" in cookie and "httponly" in cookie
+        assert ("; secure" in cookie) is secure
+    finally:
+        monkeypatch.delenv("ORECHAIN_COOKIE_SECURE", raising=False)
+        config.reset_settings()

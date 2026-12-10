@@ -4,6 +4,10 @@ Each node uses its own latest *ended* month with a price (``price_ym`` may diffe
 node); ``change_pct`` is versus the previous month with data; ``ratio_to_ref`` uses the
 reference value of the node's own month; ``last_week_price`` is the IME volume-weighted
 price over the last 7 days (the source's own daily mean for bazaar/global).
+
+Links show their latest month with a spread (``ym``), the products priced from a fallback
+source in that month (``fallback``) and, when there is no spread at all, the products
+without a usable price in the last ended month (``missing``). Nodes are never substituted.
 """
 from __future__ import annotations
 
@@ -14,7 +18,7 @@ from sqlalchemy.orm import Session
 from orechain.core.jalali import to_gregorian
 from orechain.metrics.common import (band_in_force, cached, daily_fx, div, fx_frame, fx_monthly,
                                      last_ended_ym, links, prev_ym, num, official_ratios, products)
-from orechain.metrics.margins import link_table
+from orechain.metrics.margins import link_table, missing_prices
 from orechain.metrics.prices import (REF_NAMES, ime_last_week, monthly_prices, monthly_volumes,
                                      obs_agg, ref_billet)
 
@@ -93,7 +97,10 @@ def overview(session: Session, source: str, ref: str, method: str, unit: str,
         out_links.append({"code": lk["code"], "name_fa": lk["name_fa"], "output": lk["output"],
                           "inputs": lk["inputs"], "spread": u(pick("spread"), m),
                           "energy_cost": u(pick("energy"), m), "margin": u(pick("margin"), m),
-                          "margin_pct": pick("margin_pct"), "ym": m})
+                          "margin_pct": pick("margin_pct"), "ym": m,
+                          "fallback": pick("fallback") or [],
+                          "missing": (missing_prices(session, source, lk, upto)
+                                      if m is None else [])})
 
     rym, rval = _latest(refv, upto)
     f, n = fx_frame(session, "free"), fx_frame(session, "nima")

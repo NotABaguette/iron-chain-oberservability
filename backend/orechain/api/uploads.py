@@ -18,13 +18,23 @@ MAX_BYTES = 5 * 1024 * 1024
 MAX_ROWS = 50_000
 MAX_ERRORS_LISTED = 50
 
+# Columns each upload reads (header names, in template order) and the ones it requires.
+STAT_COLUMNS = ("product", "year", "month", "measure", "cumulative_value", "source_note")
+STAT_REQUIRED = ("product", "year", "month", "measure", "cumulative_value")
+PRICE_COLUMNS = ("product", "source", "date", "price", "currency", "basis", "location", "note")
+PRICE_REQUIRED = ("product", "source", "date", "price")
+
 
 def _header(values) -> list[str]:
     return [str(v or "").strip().lower().lstrip("﻿") for v in values]
 
 
-def read_table(upload: UploadFile) -> list[tuple[int, dict[str, Any]]]:
-    """[(sheet row number, {column: value})]; raises 400 with a Persian message."""
+def read_table(upload: UploadFile) -> tuple[list[str], list[tuple[int, dict[str, Any]]]]:
+    """(header, [(sheet row number, {column: value})]) from the first sheet.
+
+    A file with a header row and no data rows gives an empty row list; a file with no
+    rows at all raises 400. Errors carry a Persian message.
+    """
     name = (upload.filename or "").lower()
     data = upload.file.read(MAX_BYTES + 1)
     if len(data) > MAX_BYTES:
@@ -63,13 +73,11 @@ def read_table(upload: UploadFile) -> list[tuple[int, dict[str, Any]]]:
     for n, r in enumerate(raw[1:], start=2):
         rows.append((n, {h: (v.strip() if isinstance(v, str) else v)
                          for h, v in zip(head, r) if h}))
-    return rows
+    return head, rows
 
 
-def check_columns(rows: list[tuple[int, dict]], required: list[str]) -> None:
-    if not rows:
-        raise HTTPException(400, "فایل سطر داده ندارد.")
-    present = set().union(*(r.keys() for _, r in rows))
+def check_columns(header: list[str], required: tuple[str, ...] | list[str]) -> None:
+    present = set(header)
     missing = [c for c in required if c not in present]
     if missing:
         raise HTTPException(400, "ستون‌های لازم در فایل نیست: " + "، ".join(missing))

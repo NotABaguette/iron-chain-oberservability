@@ -1,6 +1,9 @@
 """Chain-link spreads and margins.
 
 - spread(link, m) = P_out − Σ tons_per_ton · P_in, null unless every price exists in m.
+  Prices come from the chosen source; a product with no price in that source in the 12
+  months ending at m is priced from the first other source with a price in m (order
+  ime, codal, bazaar, global) and reported in ``fallback`` (``link_prices``).
 - energy, ``norm``: gas_m3 × gas tariff + elec_kwh × electricity tariff (latest tariff
   effective on or before m); null when a carrier the link uses has no tariff yet.
 - energy, ``actual`` (``company_energy_month``; gas + electricity; amounts million rial):
@@ -10,9 +13,11 @@
     month applied to the link's norms.
 - calibration (integrated companies): actual energy amount ÷ Σ(production × norm energy
   cost of the producing link at the company's own rates); flag outside 0.7–1.4.
-- margin = spread − energy; margin_pct = margin ÷ output price × 100.
+- margin = spread − energy; margin_pct = margin ÷ output price used (incl. fallback) × 100.
 """
 from __future__ import annotations
+
+import bisect
 
 import pandas as pd
 from sqlalchemy import select
@@ -20,7 +25,7 @@ from sqlalchemy.orm import Session
 
 from orechain.core.textnorm import normalize_fa
 from orechain.metrics.common import (cached, companies, div, fx_monthly, grid_for, links, num,
-                                     tariff_at, tariffs)
+                                     prev_ym, tariff_at, tariffs)
 from orechain.metrics.prices import company_rows, monthly_prices, production_once
 from orechain.models import Company, CompanyEnergyMonth
 
@@ -31,24 +36,90 @@ CAVEAT_PURCHASED = ("کدال فقط انرژی خریداری‌شده را ن�
 
 # --- spreads -----------------------------------------------------------------------
 
-def link_spreads(session: Session, source: str) -> dict[str, dict[str, float]]:
-    prices = monthly_prices(session, source)
-    out: dict[str, dict[str, float]] = {}
-    for lk in links(session):
-        pout = prices.get(lk["output"], {})
-        res: dict[str, float] = {}
-        for m, po in pout.items():
-            cost = 0.0
-            for i in lk["inputs"]:
-                pi = prices.get(i["product"], {}).get(m)
-                if pi is None:
-                    cost = None
+FALLBACK_ORDER = ("ime", "codal", "bazaar", "global")
+FALLBACK_WINDOW = 12  # months, ending at (and including) the month being computed
+
+
+def _link_codes(lk: dict) -> list[str]:
+    """Inputs then output, without repeats."""
+    return list(dict.fromkeys([i["product"] for i in lk["inputs"]] + [lk["output"]]))
+
+
+@cached
+def link_prices(session: Session, source: str) -> dict[str, dict[str, tuple[float, str]]]:
+    """product → {ym: (rial/t, source used)} for every product a chain link uses.
+
+    A product with no price at all in ``source`` in the ``FALLBACK_WINDOW`` months ending at
+    ``m`` takes, for ``m``, the price of the first other source in ``FALLBACK_ORDER`` with a
+    price for ``m``. A product that ``source`` does cover keeps its gaps.
+    """
+    own = monthly_prices(session, source)
+    others = [(s, monthly_prices(session, s)) for s in FALLBACK_ORDER if s != source]
+    codes = list(dict.fromkeys(c for lk in links(session) for c in _link_codes(lk) if c))
+    out: dict[str, dict[str, tuple[float, str]]] = {}
+    for code in codes:
+        mine = own.get(code, {})
+        covered = sorted(mine)
+        months = set(mine)
+        for _, pr in others:
+            months.update(pr.get(code, {}))
+        res: dict[str, tuple[float, str]] = {}
+        for m in sorted(months):
+            if m in mine:
+                res[m] = (mine[m], source)
+                continue
+            i = bisect.bisect_left(covered, prev_ym(m, FALLBACK_WINDOW - 1))
+            if i < len(covered) and covered[i] <= m:
+                continue  # the chosen source covers this product: keep the gap
+            for src, pr in others:
+                v = pr.get(code, {}).get(m)
+                if v is not None:
+                    res[m] = (v, src)
                     break
-                cost += i["tons_per_ton"] * pi
-            if cost is not None and lk["inputs"]:
-                res[m] = po - cost
+        out[code] = res
+    return out
+
+
+@cached
+def link_months(session: Session, source: str) -> dict[str, dict[str, dict]]:
+    """link → {ym: {spread, pout, fallback: [{product, source}]}}, months with a spread only.
+
+    ``pout`` is the output price actually used (own source or fallback).
+    """
+    prices = link_prices(session, source)
+    out: dict[str, dict[str, dict]] = {}
+    for lk in links(session):
+        res: dict[str, dict] = {}
+        if lk["inputs"]:
+            for m, (po, so) in prices.get(lk["output"], {}).items():
+                cost, fb = 0.0, []
+                for i in lk["inputs"]:
+                    hit = prices.get(i["product"], {}).get(m)
+                    if hit is None:
+                        cost = None
+                        break
+                    cost += i["tons_per_ton"] * hit[0]
+                    if hit[1] != source:
+                        fb.append({"product": i["product"], "source": hit[1]})
+                if cost is None:
+                    continue
+                if so != source:
+                    fb.append({"product": lk["output"], "source": so})
+                res[m] = {"spread": po - cost, "pout": po, "fallback": fb}
         out[lk["code"]] = res
     return out
+
+
+def link_spreads(session: Session, source: str) -> dict[str, dict[str, float]]:
+    """link → {ym: spread} (output price − Σ tons_per_ton × input price)."""
+    return {code: {m: r["spread"] for m, r in rows.items()}
+            for code, rows in link_months(session, source).items()}
+
+
+def missing_prices(session: Session, source: str, lk: dict, month: str) -> list[str]:
+    """Inputs/output of ``lk`` with no usable price (own source or fallback) in ``month``."""
+    prices = link_prices(session, source)
+    return [c for c in _link_codes(lk) if month not in prices.get(c, {})]
 
 
 # --- norm energy -------------------------------------------------------------------
@@ -235,9 +306,11 @@ CARRIER_FA = {"gas": "گاز", "elec": "برق"}
 @cached
 def link_table(session: Session, method: str, source: str, frm: str | None, to: str | None
                ) -> dict:
-    """Rial values per link and month plus caveats/calibration (unit-free core)."""
-    spreads = link_spreads(session, source)
-    prices = monthly_prices(session, source)
+    """Rial values per link and month plus caveats/calibration (unit-free core).
+
+    ``rows[code]["fallback"][i]`` lists the products priced from another source in ``x[i]``.
+    """
+    spreads = link_months(session, source)
     x = grid_for([m for v in spreads.values() for m in v], frm, to)
     caveats: list[str] = []
     calib: list[dict] = []
@@ -266,19 +339,30 @@ def link_table(session: Session, method: str, source: str, frm: str | None, to: 
             caveats.append("برای این ماه‌ها داده انرژی کدال در دسترس نیست: " + _ranges(no_data))
     rows = {}
     for lk in lks:
-        sp, en, po = spreads.get(lk["code"], {}), energy.get(lk["code"], {}), prices.get(
-            lk["output"], {})
-        r = {"spread": [], "energy": [], "margin": [], "margin_pct": [], "pout": []}
+        sp, en = spreads.get(lk["code"], {}), energy.get(lk["code"], {})
+        r = {"spread": [], "energy": [], "margin": [], "margin_pct": [], "fallback": []}
         for m in x:
-            s, e = sp.get(m), en.get(m)
+            hit, e = sp.get(m), en.get(m)
+            s = hit["spread"] if hit else None
             mg = s - e if s is not None and e is not None else None
+            pct = div(mg, hit["pout"]) if hit else None
             r["spread"].append(s)
             r["energy"].append(e)
             r["margin"].append(mg)
-            r["margin_pct"].append(num(div(mg, po.get(m)) * 100, 2)
-                                   if div(mg, po.get(m)) is not None else None)
+            r["margin_pct"].append(num(pct * 100, 2) if pct is not None else None)
+            r["fallback"].append(hit["fallback"] if hit else [])
         rows[lk["code"]] = r
     return {"x": x, "rows": rows, "calibration": calib, "caveats": caveats}
+
+
+def fallback_counts(per_month: list[list[dict]]) -> list[dict]:
+    """[{product, source, months}] from per-month fallback lists, in first-use order."""
+    counts: dict[tuple[str, str], int] = {}
+    for fb in per_month:
+        for f in fb:
+            key = (f["product"], f["source"])
+            counts[key] = counts.get(key, 0) + 1
+    return [{"product": p, "source": s, "months": n} for (p, s), n in counts.items()]
 
 
 @cached
@@ -299,6 +383,7 @@ def margins(session: Session, method: str, unit: str, source: str, frm: str | No
         r = t["rows"][lk["code"]]
         out_links.append({"code": lk["code"], "name_fa": lk["name_fa"], "output": lk["output"],
                           "spread": conv(r["spread"]), "energy": conv(r["energy"]),
-                          "margin": conv(r["margin"]), "margin_pct": r["margin_pct"]})
+                          "margin": conv(r["margin"]), "margin_pct": r["margin_pct"],
+                          "fallback": fallback_counts(r["fallback"])})
     return {"x": x, "unit": unit, "method": method, "links": out_links,
             "calibration": t["calibration"], "caveats": t["caveats"]}

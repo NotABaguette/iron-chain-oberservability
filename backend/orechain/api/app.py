@@ -1,6 +1,7 @@
 """FastAPI application: ``create_app()`` factory and ``run(args)`` for ``python -m orechain serve``.
 
-- Session cookie login (Starlette ``SessionMiddleware``; HTTP-only, SameSite=Lax).
+- Session cookie login (Starlette ``SessionMiddleware``; HTTP-only, SameSite=Lax; marked
+  ``Secure`` when ``ORECHAIN_COOKIE_SECURE`` is on).
 - ``ORECHAIN_DEV_NO_AUTH`` is honoured only when bound to a loopback host; requests
   then act as a built-in editor ``dev``. Set on a non-loopback host, the server refuses
   to start.
@@ -60,7 +61,7 @@ def create_app(dev_no_auth: bool | None = None, host: str | None = None,
     app.state.dev_no_auth = flag
     app.add_middleware(SessionMiddleware, secret_key=settings.session_secret,
                        session_cookie="orechain_session", max_age=SESSION_MAX_AGE,
-                       same_site="lax", https_only=False)
+                       same_site="lax", https_only=settings.cookie_secure)
 
     @app.exception_handler(RequestValidationError)
     async def _validation(request: Request, exc: RequestValidationError):

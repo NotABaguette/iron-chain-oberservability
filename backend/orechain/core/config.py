@@ -5,7 +5,7 @@ call ``reset_settings()`` after changing the environment.
 
 Variables: ORECHAIN_DATA_DIR, ORECHAIN_DATABASE_URL, ORECHAIN_RAW_DIR,
 ORECHAIN_SEEDS_DIR, ORECHAIN_HOST, ORECHAIN_PORT, ORECHAIN_SESSION_SECRET,
-ORECHAIN_DEV_NO_AUTH.
+ORECHAIN_DEV_NO_AUTH, ORECHAIN_COOKIE_SECURE.
 """
 from __future__ import annotations
 
@@ -54,6 +54,7 @@ class Settings:
     host: str
     port: int
     dev_no_auth: bool
+    cookie_secure: bool = False  # session cookie sent over HTTPS only
     _session_secret: str | None = None
 
     @property
@@ -73,7 +74,8 @@ class Settings:
 
     def __repr__(self) -> str:  # never print the secret
         return (f"Settings(data_dir={self.data_dir!s}, database_url={self.database_url!r}, "
-                f"host={self.host!r}, port={self.port}, dev_no_auth={self.dev_no_auth})")
+                f"host={self.host!r}, port={self.port}, dev_no_auth={self.dev_no_auth}, "
+                f"cookie_secure={self.cookie_secure})")
 
 
 def load_settings(env: dict[str, str] | None = None) -> Settings:
@@ -94,6 +96,7 @@ def load_settings(env: dict[str, str] | None = None) -> Settings:
         host=get("ORECHAIN_HOST") or "127.0.0.1",
         port=int(get("ORECHAIN_PORT") or 8000),
         dev_no_auth=_truthy(get("ORECHAIN_DEV_NO_AUTH")),
+        cookie_secure=_truthy(get("ORECHAIN_COOKIE_SECURE")),
         _session_secret=get("ORECHAIN_SESSION_SECRET") or None,
     )
 
