@@ -329,7 +329,7 @@ function Runs() {
         <h2>اجرای جمع‌آورها</h2>
         <span className="unit">۵۰ اجرای آخر</span>
       </div>
-      <Q q={q} isEmpty={(d) => d.length === 0} empty={<Empty title="هنوز هیچ جمع‌آوری اجرا نشده است" hint="زمان‌بند را با scripts/run_scheduler.ps1 راه‌اندازی کنید یا جمع‌آورها را از خط فرمان اجرا کنید." />}>
+      <Q q={q} isEmpty={(d) => d.length === 0} empty={<Empty title="هنوز هیچ جمع‌آوری اجرا نشده است" hint="زمان‌بند را راه‌اندازی کنید (سرور لینوکس: systemctl start orechain-scheduler؛ ویندوز: scripts/run_scheduler.ps1) یا جمع‌آورها را از خط فرمان اجرا کنید." />}>
         {(rows) => (
           <DataTable
             caption="اجرای جمع‌آورها"
