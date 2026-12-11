@@ -1,6 +1,8 @@
 """Command line: ``python -m orechain <command>`` (run from ``backend/``).
 
-Implemented here: ``db init``, ``db seed [--force]``, ``user add``, ``user list``.
+Implemented here: ``db init``, ``db seed [--force]``, ``user add``, ``user list``,
+``token add <username> --name LABEL``, ``token list``, ``token revoke <id>`` (API tokens
+for ``POST /mcp``).
 
 Delegated commands import their module lazily, so the CLI works before those
 modules exist. Each target is a function ``run(args: argparse.Namespace) -> int | None``
@@ -23,6 +25,8 @@ modules exist. Each target is a function ``run(args: argparse.Namespace) -> int 
         args.once: bool, args.job: "fx" | "ime" | "codal" | "map" | None, args.status: bool
     serve [--host H] [--port P] [--reload]             -> orechain.api.app:run
         args.host, args.port: default from settings; args.reload: bool
+    mcp [--user NAME]                                  -> orechain.mcp.stdio:run
+        args.user: str | None (None = first active editor, else first active user)
 """
 from __future__ import annotations
 
@@ -131,6 +135,77 @@ def cmd_user_list(args: argparse.Namespace) -> int:
     return 0
 
 
+# --- API tokens ------------------------------------------------------------
+
+def cmd_token_add(args: argparse.Namespace) -> int:
+    from sqlalchemy import select
+
+    from orechain.core.db import session_scope
+    from orechain.mcp.tokens import NAME_MAX, create_token
+    from orechain.models import AuditLog, User
+
+    name = args.name.strip()
+    if not name or len(name) > NAME_MAX:
+        print(f"token name must be 1-{NAME_MAX} characters", file=sys.stderr)
+        return 1
+    with session_scope() as s:
+        user = s.scalar(select(User).where(User.username == args.username))
+        if user is None:
+            print(f"no such user: {args.username}", file=sys.stderr)
+            return 1
+        if not user.active:
+            print(f"user is inactive: {args.username}", file=sys.stderr)
+            return 1
+        row, token = create_token(s, user, name)
+        token_id = row.id
+        s.add(AuditLog(username="cli", action="token.add",
+                       detail=f"{user.username} id={token_id} name={name}", at=datetime.now(UTC)))
+    print(f"token {token_id} for {args.username} ({name}):")
+    print(token)
+    print("Copy it now: it is shown only this once and cannot be shown again.")
+    print("Claude Code, for example (replace <your-host>):")
+    print(f"  claude mcp add --transport http orechain https://<your-host>/mcp "
+          f'--header "Authorization: Bearer {token}"')
+    return 0
+
+
+def _when(value: datetime | None) -> str:
+    return value.strftime("%Y-%m-%d %H:%M UTC") if value else "-"
+
+
+def cmd_token_list(args: argparse.Namespace) -> int:
+    from sqlalchemy import select
+
+    from orechain.core.db import session_scope
+    from orechain.models import ApiToken, User
+    with session_scope() as s:
+        rows = s.execute(select(ApiToken, User.username)
+                         .join(User, User.id == ApiToken.user_id).order_by(ApiToken.id)).all()
+        print("id\tuser\tname\tcreated\tlast used\trevoked")
+        for t, username in rows:
+            print(f"{t.id}\t{username}\t{t.name}\t{_when(t.created_at)}\t"
+                  f"{_when(t.last_used_at)}\t{_when(t.revoked_at)}")
+    return 0
+
+
+def cmd_token_revoke(args: argparse.Namespace) -> int:
+    from orechain.core.db import session_scope
+    from orechain.models import ApiToken, AuditLog
+    with session_scope() as s:
+        t = s.get(ApiToken, args.token_id)
+        if t is None:
+            print(f"no such token: {args.token_id}", file=sys.stderr)
+            return 1
+        if t.revoked_at is not None:
+            print(f"token {t.id} was already revoked")
+            return 0
+        t.revoked_at = datetime.now(UTC)
+        s.add(AuditLog(username="cli", action="token.revoke",
+                       detail=f"id={t.id} name={t.name}", at=datetime.now(UTC)))
+    print(f"revoked token {args.token_id}")
+    return 0
+
+
 # --- parser ----------------------------------------------------------------
 
 def _jalali_day(text: str) -> str:
@@ -153,6 +228,13 @@ def _cats(text: str) -> list[str]:
     return [c.strip() for c in to_latin_digits(text).split(",") if c.strip()]
 
 
+def _id(text: str) -> int:
+    try:
+        return int(to_latin_digits(text).strip())
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"not an id: {text!r}") from None
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="python -m orechain",
                                 description="Iron ore chain monitor")
@@ -173,6 +255,18 @@ def build_parser() -> argparse.ArgumentParser:
     add.add_argument("--role", choices=["viewer", "editor"], default="viewer")
     add.set_defaults(func=cmd_user_add)
     us.add_parser("list", help="list users").set_defaults(func=cmd_user_list)
+
+    token = sub.add_parser("token", help="API tokens for the MCP endpoint (POST /mcp)")
+    ts = token.add_subparsers(dest="token_command", required=True)
+    tadd = ts.add_parser("add", help="create a token for a user (shown once)")
+    tadd.add_argument("username")
+    tadd.add_argument("--name", required=True, help="label, e.g. the machine it is for")
+    tadd.set_defaults(func=cmd_token_add)
+    ts.add_parser("list", help="list tokens (the tokens themselves are never shown)"
+                  ).set_defaults(func=cmd_token_list)
+    trev = ts.add_parser("revoke", help="revoke a token")
+    trev.add_argument("token_id", metavar="id", type=_id, help="token id from `token list`")
+    trev.set_defaults(func=cmd_token_revoke)
 
     collect = sub.add_parser("collect", help="fetch data from a source")
     cs = collect.add_subparsers(dest="collect_command", required=True)
@@ -220,6 +314,10 @@ def build_parser() -> argparse.ArgumentParser:
     serve.add_argument("--port", type=int, default=st.port)
     serve.add_argument("--reload", action="store_true")
     serve.set_defaults(func=delegate("orechain.api.app"))
+
+    mcp = sub.add_parser("mcp", help="run the read-only MCP server on stdio (for Claude)")
+    mcp.add_argument("--user", help="act as this user (default: the first active editor)")
+    mcp.set_defaults(func=delegate("orechain.mcp.stdio"))
     return p
 
 

@@ -5,6 +5,7 @@
 - ``ORECHAIN_DEV_NO_AUTH`` is honoured only when bound to a loopback host; requests
   then act as a built-in editor ``dev``. Set on a non-loopback host, the server refuses
   to start.
+- ``POST /mcp``: read-only MCP server for Claude, bearer-token auth (``orechain.mcp.http``).
 - Serves ``frontend/dist`` with a single-page-app fallback for non-``/api`` paths.
 """
 from __future__ import annotations
@@ -23,6 +24,7 @@ from starlette.middleware.sessions import SessionMiddleware
 from orechain.api import auth, routes_admin, routes_data
 from orechain.api.deps import is_loopback
 from orechain.core.config import get_settings, reset_settings
+from orechain.mcp import http as mcp_http
 
 SESSION_MAX_AGE = 7 * 24 * 3600
 NO_DIST_MESSAGE = ("The frontend has not been built. Run `npm install` and `npm run build` in "
@@ -80,12 +82,15 @@ def create_app(dev_no_auth: bool | None = None, host: str | None = None,
     app.include_router(auth.router, prefix="/api")
     app.include_router(routes_data.router, prefix="/api")
     app.include_router(routes_admin.router, prefix="/api")
+    app.include_router(mcp_http.router)  # before the SPA catch-all, which would answer GET /mcp
 
     dist = (dist_dir or settings.root_dir / "frontend" / "dist").resolve()
 
     @app.get("/{full_path:path}", include_in_schema=False)
     def spa(full_path: str):
-        if full_path == "api" or full_path.startswith("api/"):
+        # /.well-known/* too: MCP clients look for OAuth metadata there after a 401 and must
+        # get a 404, not the app's index.html (tokens are the only login for /mcp).
+        if full_path in ("api", ".well-known") or full_path.startswith(("api/", ".well-known/")):
             return JSONResponse({"detail": "مسیر یافت نشد."}, status_code=404)
         index = dist / "index.html"
         if not index.is_file():

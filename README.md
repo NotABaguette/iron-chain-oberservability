@@ -437,6 +437,72 @@ Files removed from the code between versions stay behind when extracting over th
 that is harmless. For a clean tree, extract into a new folder, move `data/`, `.env` and
 `backups/` across, and switch.
 
+## Analysis with Claude (MCP)
+
+The web server also answers `POST /mcp`. This is a read-only [MCP](https://modelcontextprotocol.io)
+server, so Claude Code or Claude Desktop can query the platform's data and analyse it. Claude
+gets 14 tools:
+
+- **Dashboard tools:** `get_catalog`, `get_overview`, `get_price_series`, `get_fx`,
+  `get_margins`, `get_ratios_to_billet`, `get_ratio_matrix`, `get_ratio_pair`, `get_balance`,
+  `get_codal_billet`, `get_codal_company` and `list_codal_letters`. They return the same
+  numbers as the pages and take the same options.
+- **`describe_database` and `query_database`:** one read-only SQLite `SELECT` per call. It can
+  read only the app's data tables, never `users`, `audit_log` or `api_token`. Each query stops
+  after 15 seconds and returns at most 2000 rows.
+
+Nothing can be changed through it. What Claude reads goes into the conversation, and so to
+Anthropic. Caddy and nginx pass `/mcp` through like any other path, so neither needs a change.
+
+**1. Make a token** on the server, for an existing active user. It is printed once; treat it
+like a password:
+
+```bash
+cd /opt/orechain/backend && sudo -u orechain .venv/bin/python -m orechain token add kiarash --name claude-mac
+```
+
+`token list` shows each token's user, creation date, last use and revoked status (never the
+token itself). `token revoke <id>` ends a token at once. A token stops working when its user is
+deactivated.
+
+**2a. Claude Code** (on the Mac; `--scope user` makes it available in every folder):
+
+```bash
+claude mcp add --scope user --transport http orechain https://price.steelnetwork.website/mcp --header "Authorization: Bearer orc_..."
+```
+
+`claude mcp list` should then show `orechain: … ✓ Connected`. A wrong or revoked token shows
+`HTTP 401`.
+
+**2b. Claude Desktop.** Do not use Settings → Connectors → "Add custom connector": that path
+connects from Anthropic's servers rather than from your computer, and this server has no
+OAuth login for it. Instead add a local entry to `claude_desktop_config.json` (Settings →
+Developer → Edit Config) and restart Claude Desktop. Choose one of these:
+
+- **Through the `mcp-remote` bridge.** Needs Node.js on the Mac:
+
+  ```json
+  {"mcpServers": {"orechain": {
+    "command": "npx",
+    "args": ["-y", "mcp-remote", "https://price.steelnetwork.website/mcp",
+             "--header", "Authorization:${AUTH_HEADER}"],
+    "env": {"AUTH_HEADER": "Bearer orc_..."}}}}
+  ```
+
+- **Over SSH**, with no token. The server runs `python -m orechain mcp`, which speaks MCP on
+  stdin/stdout as the first active editor (`--user NAME` to choose). Needs SSH login by key,
+  without a password prompt:
+
+  ```json
+  {"mcpServers": {"orechain": {
+    "command": "ssh",
+    "args": ["-p", "<ssh port>", "root@<server>", "sudo", "-u", "orechain",
+             "/opt/orechain/backend/.venv/bin/python", "-m", "orechain", "mcp"]}}}
+  ```
+
+Then ask Claude questions. For example: "Compare the IME rebar/billet ratio with the Codal
+billet rate over the last 24 months", or "Which months had a negative pellet margin, and why?"
+
 ## Switching to PostgreSQL later
 
 The schema is written to be PostgreSQL-compatible and the database is chosen by

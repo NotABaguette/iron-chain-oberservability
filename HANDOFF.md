@@ -1,6 +1,6 @@
 # Handoff — Iron Ore Chain Monitor
 
-First written 2026-12-06 on the owner's PC; updated 2026-12-10 by the cloud session that took over. That session's work is on branch `claude/compassionate-keller-v8uy3z` (on top of `main`, not merged, no pull request opened).
+First written 2026-12-06 on the owner's PC; updated 2026-12-11 by the cloud session that took over. That session's work is on branch `claude/compassionate-keller-v8uy3z` (on top of `main`, not merged, no pull request opened).
 
 ## What this is
 
@@ -24,7 +24,7 @@ Read these first:
 
 Owner's decisions of 2026-12-09: host on a server inside Iran; show national statistics and the Codal sum of listed producers side by side; prices from IME, open market and global benchmarks, open market by form or Excel first; the Codal billet rate as the company prints it; energy margin from gas and electricity; Persian, right-to-left, Jalali.
 
-## State on 2026-12-10
+## State on 2026-12-11
 
 | Part | State |
 |---|---|
@@ -34,9 +34,11 @@ Owner's decisions of 2026-12-09: host on a server inside Iran; show national sta
 | Frontend | On the real API. Every page, every admin write action, viewer restrictions and deep links were exercised in a browser against a copy of the snapshot: no console errors, no failed requests, no request to any other host |
 | Scheduler | Reviewed for Linux and fixed (clean stop on SIGTERM, stale lock with a reused PID, Tehran time on servers with an old time-zone database) |
 | Windows scripts, `wheels/` | As pushed on 2026-12-06; not re-tested (the cloud session runs Linux) |
-| Linux server kit (`scripts/linux`, `deploy/`, CI) | New; see `README.md`. Offline install from the bundle tried in a clean folder with the network cut off; the units have not been started on a real server |
+| Linux server kit (`scripts/linux`, `deploy/`, CI) | New; see `README.md`. Offline install from the bundle tried in a clean folder with the network cut off |
+| Server | Running since 2026-12-11 on the owner's VPS at https://price.steelnetwork.website: the `py314` bundle in `/opt/orechain`, behind Caddy (which also serves another app on that machine; the site block follows `deploy/Caddyfile.orechain`, DNS only at Cloudflare). Its database started empty; the owner was given the backfill steps (stop the scheduler, `collect fx --full`, `collect ime` per category from its first year, one `collect codal`, `parse codal`, `map`, start the scheduler). Whether that ran is not confirmed here |
+| MCP server for Claude (`POST /mcp`, `python -m orechain mcp`) | New, read-only; see README «Analysis with Claude (MCP)». Tried with the official MCP client (HTTP and stdio) and with `claude mcp list` (Connected) against a copy of the snapshot; not yet on the server |
 
-Test suite: 177 passed on Linux (from `backend/`: `.venv/bin/python -X utf8 -m pytest tests -q`). Frontend: `npm run typecheck`, `npm run smoke`, `npm run build` clean.
+Test suite: 321 passed on Linux, on Python 3.12 and 3.14 (from `backend/`: `.venv/bin/python -X utf8 -m pytest tests -q`). Frontend: `npm run typecheck`, `npm run smoke`, `npm run build` clean.
 
 ### Added by the cloud session
 
@@ -44,7 +46,8 @@ Test suite: 177 passed on Linux (from `backend/`: `.venv/bin/python -X utf8 -m p
 2. **Excel templates** for the national-statistics and manual-price uploads (data sheet + Persian guide sheet with the accepted codes).
 3. `ORECHAIN_COOKIE_SECURE` for serving over HTTPS behind a reverse proxy.
 4. Frontend fixes: action columns stay in view in wide tables, overlapping line-end labels are dropped in favour of the legend, long error texts wrap instead of widening the table.
-5. Linux install path that needs no internet on the server (offline bundle, setup/launch/backup scripts, systemd units, nginx sample), CI workflows, and the Persian runbook.
+5. Linux install path that needs no internet on the server (offline bundle, setup/launch/backup scripts, systemd units, nginx and Caddy samples), CI workflows, and the Persian runbook.
+6. **MCP server** so Claude Code / Claude Desktop can analyse the data: 14 read-only tools (the dashboard's metrics plus `describe_database` and `query_database`, one read-only SQLite query with an allowlist of the app's data tables; `users`, `audit_log` and `api_token` are refused). Written without the MCP SDK, which would add about 12 packages (some compiled) to the offline bundle. It speaks the `initialize` handshake (protocol versions 2024-11-05 to 2025-11-25); clients that first probe `server/discover` (2026-07-28) get -32601 and fall back. HTTP access is by API token (`token add/list/revoke`, table `api_token`, migration `0002`, only the SHA-256 is stored); `/.well-known/*` answers 404 so a client with a bad token reports a 401 instead of trying an OAuth login. There is no OAuth, so it cannot be added as a claude.ai connector.
 
 ### Install package for the server
 
@@ -111,4 +114,5 @@ Re-checked on the snapshot on 2026-12-10 after the changes above.
 9. Unmapped IME names: mixed baskets («سبد میلگرد و تیرآهن», «سبد مخلوط») and rails.
 10. Margins and price tables include the current, unfinished month (a partial month's trades); the overview uses the last complete month.
 11. There is no endpoint to delete a user (only deactivate).
-12. Not verified yet: the systemd units started on a real server (they pass `systemd-analyze verify`, and the offline install, web server, scheduler status and backup were run by hand from a freshly built bundle), the Windows scripts after these changes, PostgreSQL.
+12. Not verified yet: the scheduler and backup units on the owner's server (the web unit runs there), the Windows scripts after these changes, PostgreSQL.
+13. To put the MCP server on the owner's server: update it to a bundle built from this branch (README «Updating to a new bundle»; `setup.sh` runs migration `0002`), then `token add <user> --name <label>` and `claude mcp add` on the Mac.

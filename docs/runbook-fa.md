@@ -149,3 +149,33 @@ sudo systemctl start orechain-web orechain-scheduler
 اگر در یادداشت نسخه گفته شده که فایل‌های `deploy/systemd` تغییر کرده‌اند، پس از آن `sudo deploy/install-systemd.sh` را هم اجرا کنید.
 
 هرگز پوشهٔ `data` سرور را در git ثبت نکنید؛ برای نگه‌داری آن فقط از پشتیبان استفاده کنید.
+
+## ۸. تحلیل با Claude (MCP)
+
+وب‌سرور در نشانی `/mcp` یک سرور MCP فقط‌خواندنی هم دارد. با آن Claude Code یا Claude Desktop روی رایانهٔ شما می‌تواند داده‌های سامانه را بخواند و تحلیل کند، ولی هیچ چیزی را تغییر نمی‌دهد. جدول‌های کاربران، گزارش رویدادها و توکن‌ها هم از دسترس آن بیرون‌اند. آنچه Claude می‌خواند در گفت‌وگو و در نتیجه به Anthropic فرستاده می‌شود.
+
+ساختن توکن برای یک کاربر فعال (توکن فقط یک بار نشان داده می‌شود؛ مثل گذرواژه نگهش دارید):
+
+```bash
+cd /opt/orechain/backend && sudo -u orechain .venv/bin/python -m orechain token add kiarash --name claude-mac
+```
+
+فهرست توکن‌ها و باطل کردن یکی از آن‌ها:
+
+```bash
+cd /opt/orechain/backend && sudo -u orechain .venv/bin/python -m orechain token list
+```
+
+```bash
+cd /opt/orechain/backend && sudo -u orechain .venv/bin/python -m orechain token revoke <شماره>
+```
+
+روی مک، در Claude Code (به‌جای `orc_...` توکن را بگذارید):
+
+```bash
+claude mcp add --scope user --transport http orechain https://price.steelnetwork.website/mcp --header "Authorization: Bearer orc_..."
+```
+
+با `claude mcp list` باید کنار `orechain` عبارت `Connected` دیده شود. اگر `401` دیدید، توکن اشتباه است یا باطل شده. برای Claude Desktop به بخش «Analysis with Claude (MCP)» در `README.md` نگاه کنید.
+
+برای کار کردن این بخش، سرور باید به بسته‌ای به‌روز شود که آن را دارد (بخش ۷). اسکریپت `setup.sh` جدول توکن‌ها را خودش به پایگاه داده اضافه می‌کند. هیچ تنظیمی در Caddy یا nginx لازم نیست.

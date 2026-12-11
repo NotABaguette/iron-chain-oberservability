@@ -1,5 +1,5 @@
 """All ORM models. Import from here: ``from orechain.models import Product, ImeTrade, ...``."""
-from orechain.models.auth import AuditLog, User
+from orechain.models.auth import ApiToken, AuditLog, User
 from orechain.models.base import Base
 from orechain.models.facts import (CodalFact, CodalLetter, CompanyEnergyMonth, CompanyInputMonth,
                                    CompanyMonth, FxRate, ImeTrade, NationalStat, PriceObs)
@@ -14,5 +14,5 @@ __all__ = [
     "RawDocument", "CollectorRun",
     "ImeTrade", "CodalLetter", "CodalFact", "CompanyMonth", "CompanyEnergyMonth",
     "CompanyInputMonth", "PriceObs", "FxRate", "NationalStat",
-    "User", "AuditLog",
+    "User", "AuditLog", "ApiToken",
 ]

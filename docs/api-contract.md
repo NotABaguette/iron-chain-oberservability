@@ -18,6 +18,7 @@ Shared between the backend API and the frontend. Change it here first, then in c
 - **Fallback prices for chain links.** Spreads and margins (`/api/overview` `links`, `/api/margins`) take every input and output price from the chosen `source`. A product that has **no price at all in that source in the 12 months ending at the month being computed** is priced, for that month, from the first other source that has a price for that month, in the order `ime`, `codal`, `bazaar`, `global`. A product the chosen source does cover keeps its gaps (a month without trades is not patched from another source). A link is computed for a month only when at least one of its prices (an input or the output) comes from the chosen source; a link that would be priced entirely from other sources has no spread for that month. Every use of a fallback is reported in a `fallback` array (see below); the node prices, price series and ratios are never substituted.
 - `parse_status` values: `pending`, `parsed`, `needs_review`, `failed`, `deferred`.
 - Admin list endpoints return arrays of rows that always carry an integer `id` (links are keyed by `code`).
+- Outside this contract: `POST /mcp` is the read-only MCP server for Claude (bearer API token, not the session cookie). Its tools call the same metrics with the same parameters as the endpoints below, so a change here reaches them too; see `backend/orechain/mcp/tools.py` and README «Analysis with Claude (MCP)».
 
 ## Session
 
