@@ -1,0 +1,359 @@
+{
+ "ym": "1405/08",
+ "products": [
+  {
+   "code": "ore",
+   "name_fa": "سنگ آهن دانه‌بندی (کلوخه)"
+  },
+  {
+   "code": "concentrate",
+   "name_fa": "کنسانتره سنگ آهن"
+  },
+  {
+   "code": "pellet",
+   "name_fa": "گندله"
+  },
+  {
+   "code": "dri",
+   "name_fa": "آهن اسفنجی"
+  },
+  {
+   "code": "hbi",
+   "name_fa": "آهن اسفنجی فشرده (HBI)"
+  },
+  {
+   "code": "scrap",
+   "name_fa": "قراضه آهن"
+  },
+  {
+   "code": "billet",
+   "name_fa": "شمش (بیلت/بلوم)"
+  },
+  {
+   "code": "slab",
+   "name_fa": "اسلب"
+  },
+  {
+   "code": "rebar",
+   "name_fa": "میلگرد"
+  },
+  {
+   "code": "beam",
+   "name_fa": "تیرآهن"
+  },
+  {
+   "code": "sections",
+   "name_fa": "نبشی و ناودانی"
+  },
+  {
+   "code": "wire_rod",
+   "name_fa": "مفتول (کلاف)"
+  },
+  {
+   "code": "hrc",
+   "name_fa": "ورق گرم"
+  },
+  {
+   "code": "crc",
+   "name_fa": "ورق سرد"
+  },
+  {
+   "code": "galvanized",
+   "name_fa": "ورق گالوانیزه (پوشش‌دار)"
+  },
+  {
+   "code": "pipe",
+   "name_fa": "لوله فولادی"
+  }
+ ],
+ "matrix": [
+  [
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null
+  ],
+  [
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null
+  ],
+  [
+   null,
+   null,
+   1.0,
+   0.4,
+   null,
+   null,
+   0.228571,
+   0.210526,
+   0.2,
+   null,
+   null,
+   null,
+   0.166667,
+   null,
+   null,
+   null
+  ],
+  [
+   null,
+   null,
+   2.5,
+   1.0,
+   null,
+   null,
+   0.571429,
+   0.526316,
+   0.5,
+   null,
+   null,
+   null,
+   0.416667,
+   null,
+   null,
+   null
+  ],
+  [
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null
+  ],
+  [
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null
+  ],
+  [
+   null,
+   null,
+   4.375,
+   1.75,
+   null,
+   null,
+   1.0,
+   0.921053,
+   0.875,
+   null,
+   null,
+   null,
+   0.729167,
+   null,
+   null,
+   null
+  ],
+  [
+   null,
+   null,
+   4.75,
+   1.9,
+   null,
+   null,
+   1.085714,
+   1.0,
+   0.95,
+   null,
+   null,
+   null,
+   0.791667,
+   null,
+   null,
+   null
+  ],
+  [
+   null,
+   null,
+   5.0,
+   2.0,
+   null,
+   null,
+   1.142857,
+   1.052632,
+   1.0,
+   null,
+   null,
+   null,
+   0.833333,
+   null,
+   null,
+   null
+  ],
+  [
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null
+  ],
+  [
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null
+  ],
+  [
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null
+  ],
+  [
+   null,
+   null,
+   6.0,
+   2.4,
+   null,
+   null,
+   1.371429,
+   1.263158,
+   1.2,
+   null,
+   null,
+   null,
+   1.0,
+   null,
+   null,
+   null
+  ],
+  [
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null
+  ],
+  [
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null
+  ],
+  [
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null
+  ]
+ ]
+}

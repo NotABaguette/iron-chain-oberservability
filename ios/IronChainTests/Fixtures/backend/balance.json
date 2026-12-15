@@ -1,0 +1,80 @@
+{
+ "product": "billet",
+ "name_fa": "شمش (بیلت/بلوم)",
+ "years": [
+  1405
+ ],
+ "measures": [
+  "production",
+  "import",
+  "export",
+  "consumption"
+ ],
+ "monthly": {
+  "production": {},
+  "import": {},
+  "export": {},
+  "consumption": {}
+ },
+ "cumulative": {
+  "production": {},
+  "import": {},
+  "export": {},
+  "consumption": {}
+ },
+ "codal": {
+  "production": {
+   "1405": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    86342.0,
+    177818.0,
+    null,
+    null,
+    null,
+    null
+   ]
+  },
+  "sales": {
+   "1405": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    88555.0,
+    144062.0,
+    null,
+    null,
+    null,
+    null
+   ]
+  },
+  "share_pct": {
+   "1405": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ]
+  },
+  "companies": [
+   "فخوز",
+   "فولاد"
+  ]
+ },
+ "has_national": false
+}

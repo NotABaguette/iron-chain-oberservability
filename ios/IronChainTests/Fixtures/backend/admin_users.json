@@ -1,0 +1,20 @@
+[
+ {
+  "id": 1,
+  "username": "ed",
+  "role": "editor",
+  "active": true
+ },
+ {
+  "id": 3,
+  "username": "off",
+  "role": "editor",
+  "active": false
+ },
+ {
+  "id": 2,
+  "username": "vi",
+  "role": "viewer",
+  "active": true
+ }
+]

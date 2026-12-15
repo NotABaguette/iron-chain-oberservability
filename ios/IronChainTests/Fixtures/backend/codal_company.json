@@ -1,0 +1,163 @@
+{
+ "ticker": "فخوز",
+ "name_fa": "فولاد خوزستان",
+ "x": [
+  "1405/07",
+  "1405/08"
+ ],
+ "products": [
+  {
+   "raw_name": "گندله",
+   "product": "pellet",
+   "market": "domestic",
+   "rate": [
+    null,
+    null
+   ],
+   "sales_qty": [
+    null,
+    0.0
+   ],
+   "prod_qty": [
+    null,
+    260280.0
+   ],
+   "amount": [
+    null,
+    0.0
+   ]
+  },
+  {
+   "raw_name": "آهن اسفنجی",
+   "product": "dri",
+   "market": "domestic",
+   "rate": [
+    null,
+    null
+   ],
+   "sales_qty": [
+    null,
+    0.0
+   ],
+   "prod_qty": [
+    null,
+    267863.0
+   ],
+   "amount": [
+    null,
+    0.0
+   ]
+  },
+  {
+   "raw_name": "بلوم ، بیلت",
+   "product": "billet",
+   "market": "domestic",
+   "rate": [
+    723272497.0,
+    821402507.0
+   ],
+   "sales_qty": [
+    88555.0,
+    126117.0
+   ],
+   "prod_qty": [
+    86342.0,
+    176818.0
+   ],
+   "amount": [
+    64049396.0,
+    103592820.0
+   ]
+  },
+  {
+   "raw_name": "بلوم ، بیلت",
+   "product": "billet",
+   "market": "export",
+   "rate": [
+    null,
+    753318460.0
+   ],
+   "sales_qty": [
+    null,
+    17145.0
+   ],
+   "prod_qty": [
+    null,
+    null
+   ],
+   "amount": [
+    null,
+    12915645.0
+   ]
+  },
+  {
+   "raw_name": "اسلب",
+   "product": "slab",
+   "market": "domestic",
+   "rate": [
+    null,
+    937054173.0
+   ],
+   "sales_qty": [
+    null,
+    128938.0
+   ],
+   "prod_qty": [
+    null,
+    119599.0
+   ],
+   "amount": [
+    null,
+    120821891.0
+   ]
+  }
+ ],
+ "energy": [
+  {
+   "carrier": "gas",
+   "qty": [
+    null,
+    98568288.0
+   ],
+   "rate": [
+    null,
+    244329.0
+   ],
+   "amount": [
+    null,
+    24083079.0
+   ]
+  },
+  {
+   "carrier": "elec",
+   "qty": [
+    null,
+    412434.0
+   ],
+   "rate": [
+    null,
+    30665799.0
+   ],
+   "amount": [
+    null,
+    12647618.0
+   ]
+  },
+  {
+   "carrier": "water",
+   "qty": [
+    null,
+    4031983.0
+   ],
+   "rate": [
+    null,
+    317654.0
+   ],
+   "amount": [
+    null,
+    1280776.0
+   ]
+  }
+ ],
+ "inputs": []
+}

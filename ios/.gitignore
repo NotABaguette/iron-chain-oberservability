@@ -1,0 +1,5 @@
+IronChain.xcodeproj/
+build/
+DerivedData/
+*.ipa
+xcuserdata/

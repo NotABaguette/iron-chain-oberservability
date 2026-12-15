@@ -1,0 +1,65 @@
+# XcodeGen spec: run `xcodegen generate` in ios/ to create IronChain.xcodeproj (not committed).
+name: IronChain
+options:
+  bundleIdPrefix: com.notabaguette
+  deploymentTarget:
+    iOS: "18.0"
+  developmentLanguage: fa
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "1.0.0"
+    CURRENT_PROJECT_VERSION: "1"
+    ENABLE_USER_SCRIPT_SANDBOXING: NO
+    DEVELOPMENT_TEAM: ""
+targets:
+  IronChain:
+    type: application
+    platform: iOS
+    sources:
+      - path: IronChain
+    settings:
+      base:
+        PRODUCT_NAME: IronChain
+        PRODUCT_BUNDLE_IDENTIFIER: com.notabaguette.ironchain
+        INFOPLIST_FILE: IronChain/Info.plist
+        TARGETED_DEVICE_FAMILY: "1,2"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        CODE_SIGN_STYLE: Automatic
+        # Server address prefilled on first launch (blank = the user types it).
+        IRONCHAIN_DEFAULT_SERVER: ""
+        # YES = also allow plain HTTP to any host (NSAllowsArbitraryLoads), e.g. a Tailscale IP.
+        IRONCHAIN_ALLOW_HTTP: "NO"
+    postBuildScripts:
+      - name: "ATS: optional plain-HTTP switch"
+        basedOnDependencyAnalysis: false
+        script: |
+          PLIST="${TARGET_BUILD_DIR}/${INFOPLIST_PATH}"
+          if [ "${IRONCHAIN_ALLOW_HTTP}" = "YES" ]; then
+            /usr/libexec/PlistBuddy -c "Delete :NSAppTransportSecurity:NSAllowsArbitraryLoads" "$PLIST" 2>/dev/null || true
+            /usr/libexec/PlistBuddy -c "Add :NSAppTransportSecurity:NSAllowsArbitraryLoads bool true" "$PLIST"
+            echo "IRONCHAIN_ALLOW_HTTP=YES: NSAllowsArbitraryLoads set"
+          fi
+  IronChainTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: IronChainTests
+    dependencies:
+      - target: IronChain
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: com.notabaguette.ironchain.tests
+schemes:
+  IronChain:
+    build:
+      targets:
+        IronChain: all
+        IronChainTests: [test]
+    test:
+      config: Debug
+      targets:
+        - IronChainTests
