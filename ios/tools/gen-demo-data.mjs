@@ -59,3 +59,8 @@ put('admin_users', m.adminUsers());
 // One bundle file keeps the app target simple; months for matrices are computed on device from prices.
 writeFileSync(join(out, 'demo.json'), JSON.stringify(files));
 console.log('wrote', Object.keys(files).length, 'responses,', JSON.stringify(files).length, 'bytes');
+
+// Enrich the bundle for the analytics screens (deterministic demo market model; see the script).
+import { spawnSync } from 'node:child_process';
+const res = spawnSync('python3', [join(root, 'ios', 'tools', 'enrich-demo-data.py'), join(out, 'demo.json')], { stdio: 'inherit' });
+if (res.status !== 0) { console.error('enrich-demo-data.py failed'); process.exit(1); }

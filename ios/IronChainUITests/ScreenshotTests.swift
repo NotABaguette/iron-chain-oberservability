@@ -23,9 +23,21 @@ final class ScreenshotTests: XCTestCase {
         ("settings", "17-more-settings"),
         ("admin", "18-more-admin"),
         ("admin-runs", "19-admin-collector-runs"),
+        ("insights", "20-tab-insights"),
+        ("insights-signals", "21-insights-signals"),
+        ("insights-product", "22-insights-product-billet"),
+        ("insights-chain", "23-insights-chain-economics"),
+        ("insights-ratios", "24-insights-ratios"),
+        ("insights-relations", "25-insights-correlation"),
+        ("insights-leadlag", "26-insights-lead-lag"),
+        ("insights-fx", "27-insights-fx-decomposition"),
+        ("insights-season", "28-insights-seasonality"),
+        ("insights-scenario", "29-insights-scenario"),
+        ("insights-quality", "30-insights-data-quality"),
+        ("insights-companies", "31-insights-companies"),
     ]
 
-    static let largeTypeScreens: Set<String> = ["overview", "prices", "margins"]
+    static let largeTypeScreens: Set<String> = ["insights", "overview", "prices", "insights-signals"]
 
     override func setUp() {
         continueAfterFailure = true

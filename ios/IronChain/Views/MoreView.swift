@@ -11,6 +11,7 @@ struct MoreView: View {
                 AdaptiveGrid {
                     tile(.fx, "دلار", "آزاد و نیما، شکاف نرخ", "dollarsign.circle.fill", DS.Palette.up)
                     tile(.codal, "کدال", "شمش فخوز، شرکت‌ها، گزارش‌ها", "doc.text.magnifyingglass", DS.Palette.series(3))
+                    tile(.margins, "حاشیه سود", "حلقه‌های زنجیره و کالیبراسیون", "chart.bar.xaxis", DS.Palette.series(2))
                     tile(.balance, "تولید و مصرف", "آمار ملی و شرکت‌های بورسی", "chart.bar.fill", DS.Palette.ember)
                     if session.isEditor {
                         tile(.admin, "مدیریت داده", "فقط خواندنی در آیفون", "slider.horizontal.3", DS.Palette.series(4))

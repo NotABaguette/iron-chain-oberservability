@@ -75,11 +75,17 @@ struct MainTabView: View {
     @State private var tab = ScreenshotMode.tab
     @State private var overviewPath: [String] = ScreenshotMode.screen == "overview-detail" ? ["billet"] : []
     @State private var morePath: [MoreRoute] = ScreenshotMode.morePath
+    @State private var insightsPath: [InsightRoute] = ScreenshotMode.insightsPath
     @Namespace private var zoom
 
     var body: some View {
         TabView(selection: $tab) {
-            Tab("زنجیره", systemImage: "link", value: 0) {
+            Tab("تحلیل", systemImage: "sparkles.rectangle.stack", value: 0) {
+                NavigationStack(path: $insightsPath) {
+                    InsightsView()
+                }
+            }
+            Tab("زنجیره", systemImage: "link", value: 1) {
                 NavigationStack(path: $overviewPath) {
                     OverviewView(zoom: zoom)
                         .navigationDestination(for: String.self) { code in
@@ -88,14 +94,11 @@ struct MainTabView: View {
                         }
                 }
             }
-            Tab("قیمت‌ها", systemImage: "chart.xyaxis.line", value: 1) {
+            Tab("قیمت‌ها", systemImage: "chart.xyaxis.line", value: 2) {
                 NavigationStack { PricesView() }
             }
-            Tab("نسبت‌ها", systemImage: "divide.circle", value: 2) {
+            Tab("نسبت‌ها", systemImage: "divide.circle", value: 3) {
                 NavigationStack { RatiosView() }
-            }
-            Tab("حاشیه سود", systemImage: "chart.bar.xaxis", value: 3) {
-                NavigationStack { MarginsView() }
             }
             Tab("بیشتر", systemImage: "square.grid.2x2", value: 4) {
                 NavigationStack(path: $morePath) {
@@ -124,6 +127,7 @@ struct MainTabView: View {
         case .settings: SettingsView().navigationTransition(.zoom(sourceID: route, in: zoom))
         case .admin: AdminView().navigationTransition(.zoom(sourceID: route, in: zoom))
         case .adminRuns: CollectorRunsPage()
+        case .margins: MarginsView().navigationTransition(.zoom(sourceID: route, in: zoom))
         }
     }
 }

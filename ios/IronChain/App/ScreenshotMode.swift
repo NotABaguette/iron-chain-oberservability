@@ -34,11 +34,12 @@ enum ScreenshotMode {
     /// Tab index shown first: 0 زنجیره, 1 قیمت‌ها, 2 نسبت‌ها, 3 حاشیه سود, 4 بیشتر.
     static var tab: Int {
         switch screen ?? "overview" {
-        case "prices", "prices-products": return 1
-        case "ratios", "ratios-matrix", "ratios-pair": return 2
-        case "margins": return 3
-        case "more", "fx", "codal", "codal-company", "codal-letters", "balance", "settings", "admin", "admin-runs": return 4
-        default: return 0
+        case let s? where s.hasPrefix("insights"): return 0
+        case "prices", "prices-products": return 2
+        case "ratios", "ratios-matrix", "ratios-pair": return 3
+        case "overview", "overview-detail": return 1
+        case "more", "fx", "codal", "codal-company", "codal-letters", "balance", "settings", "admin", "admin-runs", "margins": return 4
+        default: return 1
         }
     }
 
@@ -51,6 +52,7 @@ enum ScreenshotMode {
         case "settings": return [.settings]
         case "admin": return [.admin]
         case "admin-runs": return [.admin, .adminRuns]
+        case "margins": return [.margins]
         default: return []
         }
     }
@@ -65,9 +67,29 @@ enum ScreenshotMode {
                                                 forName: UserDefaults.argumentDomain)
     }
 
+    /// Sub-section preselected on the relations screen.
+    static var insightsSection: String? {
+        ["insights-leadlag": "lead", "insights-fx": "fx", "insights-season": "season"][screen ?? ""]
+    }
+
+    /// Pages pushed on the «تحلیل» stack.
+    static var insightsPath: [InsightRoute] {
+        switch screen {
+        case "insights-signals": return [.signals]
+        case "insights-product": return [.product("billet")]
+        case "insights-chain": return [.chain]
+        case "insights-ratios": return [.ratios]
+        case "insights-relations", "insights-leadlag", "insights-fx", "insights-season": return [.relations]
+        case "insights-scenario": return [.scenario]
+        case "insights-quality": return [.quality]
+        case "insights-companies": return [.companies]
+        default: return []
+        }
+    }
+
     static var openProductPicker: Bool { screen == "prices-products" }
 }
 
 enum MoreRoute: Hashable {
-    case fx, codal, balance, settings, admin, adminRuns
+    case fx, codal, balance, settings, admin, adminRuns, margins
 }
