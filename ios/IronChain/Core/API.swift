@@ -106,6 +106,7 @@ enum API {
     static func normalizeServer(_ raw: String) -> URL? {
         var s = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !s.isEmpty else { return nil }
+        if s.contains("://") && !s.lowercased().hasPrefix("http://") && !s.lowercased().hasPrefix("https://") { return nil }
         if !s.lowercased().hasPrefix("http://") && !s.lowercased().hasPrefix("https://") { s = "https://" + s }
         while s.hasSuffix("/") { s.removeLast() }
         if s.lowercased().hasSuffix("/api") { s.removeLast(4) }
