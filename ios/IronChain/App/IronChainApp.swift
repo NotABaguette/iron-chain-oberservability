@@ -17,6 +17,7 @@ struct IronChainApp: App {
                 .environment(\.locale, Locale(identifier: "fa_IR"))
                 .environment(\.calendar, Jalali.calendar)
                 .font(.fa(.body))
+                .tint(DS.Palette.accent)
         }
     }
 }
@@ -28,36 +29,44 @@ struct RootView: View {
         Group {
             switch session.phase {
             case .launching:
-                VStack(spacing: 16) {
-                    AppMark(size: 72)
-                    ProgressView()
-                }
-                .task { await session.bootstrap() }
+                LaunchView()
+                    .task { await session.bootstrap() }
             case .onboarding:
                 OnboardingView()
+                    .transition(.opacity)
             case .login:
                 LoginView()
+                    .transition(.opacity)
             case .ready:
                 MainTabView()
+                    .transition(.opacity.combined(with: .scale(scale: 0.98)))
             }
         }
-        .animation(.easeInOut(duration: 0.2), value: session.phase)
+        .animation(DS.Motion.reduce ? nil : DS.Motion.smooth, value: session.phase)
+        .preferredColorScheme(ScreenshotMode.appearance)
+        .modifier(ScreenshotTypeSize())
     }
 }
 
-/// The brand mark from the web sidebar (a factory outline on the accent colour).
-struct AppMark: View {
-    var size: CGFloat = 56
+private struct ScreenshotTypeSize: ViewModifier {
+    func body(content: Content) -> some View {
+        if ScreenshotMode.largeType {
+            content.dynamicTypeSize(.xxxLarge)
+        } else {
+            content
+        }
+    }
+}
+
+private struct LaunchView: View {
     var body: some View {
         ZStack {
-            RoundedRectangle(cornerRadius: size * 0.22).fill(Color.accentColor)
-            Image(systemName: "building.2.fill")
-                .resizable().scaledToFit()
-                .foregroundStyle(.white)
-                .padding(size * 0.22)
+            MeshBackdrop(animated: false).ignoresSafeArea()
+            VStack(spacing: DS.Space.l) {
+                AppMark(size: 84)
+                ProgressView().tint(.white)
+            }
         }
-        .frame(width: size, height: size)
-        .accessibilityHidden(true)
     }
 }
 
@@ -66,46 +75,55 @@ struct MainTabView: View {
     @State private var tab = ScreenshotMode.tab
     @State private var overviewPath: [String] = ScreenshotMode.screen == "overview-detail" ? ["billet"] : []
     @State private var morePath: [MoreRoute] = ScreenshotMode.morePath
+    @Namespace private var zoom
 
     var body: some View {
         TabView(selection: $tab) {
-            NavigationStack(path: $overviewPath) {
-                OverviewView()
-                    .navigationDestination(for: String.self) { code in
-                        ProductPriceView(code: code, name: session.meta?.productName(code) ?? code)
-                    }
-            }
-                .tabItem { Label("زنجیره", systemImage: "link") }
-                .tag(0)
-            NavigationStack { PricesView() }
-                .tabItem { Label("قیمت‌ها", systemImage: "chart.xyaxis.line") }
-                .tag(1)
-            NavigationStack { RatiosView() }
-                .tabItem { Label("نسبت‌ها", systemImage: "percent") }
-                .tag(2)
-            NavigationStack { MarginsView() }
-                .tabItem { Label("حاشیه سود", systemImage: "chart.bar.xaxis") }
-                .tag(3)
-            NavigationStack(path: $morePath) {
-                MoreView()
-                    .navigationDestination(for: MoreRoute.self) { route in
-                        switch route {
-                        case .fx: FxView()
-                        case .codal: CodalView()
-                        case .balance: BalanceView()
-                        case .settings: SettingsView()
-                        case .admin: AdminView()
-                        case .adminRuns: CollectorRunsPage()
+            Tab("زنجیره", systemImage: "link", value: 0) {
+                NavigationStack(path: $overviewPath) {
+                    OverviewView(zoom: zoom)
+                        .navigationDestination(for: String.self) { code in
+                            ProductPriceView(code: code)
+                                .navigationTransition(.zoom(sourceID: code, in: zoom))
                         }
-                    }
+                }
             }
-                .tabItem { Label("بیشتر", systemImage: "ellipsis.circle") }
-                .tag(4)
+            Tab("قیمت‌ها", systemImage: "chart.xyaxis.line", value: 1) {
+                NavigationStack { PricesView() }
+            }
+            Tab("نسبت‌ها", systemImage: "divide.circle", value: 2) {
+                NavigationStack { RatiosView() }
+            }
+            Tab("حاشیه سود", systemImage: "chart.bar.xaxis", value: 3) {
+                NavigationStack { MarginsView() }
+            }
+            Tab("بیشتر", systemImage: "square.grid.2x2", value: 4) {
+                NavigationStack(path: $morePath) {
+                    MoreView(zoom: zoom)
+                        .navigationDestination(for: MoreRoute.self) { route in
+                            destination(route)
+                        }
+                }
+            }
         }
+        .minimizingTabBar()
         .overlay(alignment: .top) {
             if let note = session.offlineNote, !session.isDemo {
                 OfflineBanner(text: note)
+                    .transition(.move(edge: .top).combined(with: .opacity))
             }
+        }
+    }
+
+    @ViewBuilder
+    private func destination(_ route: MoreRoute) -> some View {
+        switch route {
+        case .fx: FxView().navigationTransition(.zoom(sourceID: route, in: zoom))
+        case .codal: CodalView().navigationTransition(.zoom(sourceID: route, in: zoom))
+        case .balance: BalanceView().navigationTransition(.zoom(sourceID: route, in: zoom))
+        case .settings: SettingsView().navigationTransition(.zoom(sourceID: route, in: zoom))
+        case .admin: AdminView().navigationTransition(.zoom(sourceID: route, in: zoom))
+        case .adminRuns: CollectorRunsPage()
         }
     }
 }
@@ -115,45 +133,16 @@ struct OfflineBanner: View {
     let text: String
     var body: some View {
         HStack(spacing: 8) {
-            Image(systemName: "icloud.slash")
-            Text(text).lineLimit(2)
-            Spacer(minLength: 4)
-            Button("تلاش") { Task { await session.loadMeta() } }
+            Image(systemName: "icloud.slash").foregroundStyle(DS.Palette.warn)
+            Text(text).lineLimit(1)
+            Button("تلاش دوباره") { Task { await session.loadMeta() } }
                 .font(.fa(.caption, weight: .bold))
         }
         .font(.fa(.caption))
-        .padding(.horizontal, 12).padding(.vertical, 6)
-        .background(.orange.opacity(0.9), in: Capsule())
-        .foregroundStyle(.white)
-        .padding(.horizontal, 12)
+        .padding(.horizontal, 14).padding(.vertical, 8)
+        .glassCapsule()
+        .padding(.horizontal, DS.Space.l)
         .padding(.top, 2)
         .accessibilityElement(children: .combine)
-    }
-}
-
-/// The «بیشتر» tab: the remaining web pages, data management for editors, and settings.
-struct MoreView: View {
-    @Environment(AppSession.self) private var session
-    var body: some View {
-        List {
-            Section("داده‌ها") {
-                NavigationLink { FxView() } label: { Label("دلار", systemImage: "dollarsign.circle") }
-                NavigationLink { CodalView() } label: { Label("کدال", systemImage: "doc.text.magnifyingglass") }
-                NavigationLink { BalanceView() } label: { Label("تولید و مصرف", systemImage: "chart.bar.doc.horizontal") }
-            }
-            if session.isEditor {
-                Section {
-                    NavigationLink { AdminView() } label: { Label("مدیریت داده", systemImage: "tray.full") }
-                } header: {
-                    Text("ویرایشگر")
-                } footer: {
-                    Text("در برنامه آیفون فقط خواندنی است؛ ویرایش از نسخه وب.")
-                }
-            }
-            Section {
-                NavigationLink { SettingsView() } label: { Label("تنظیمات", systemImage: "gearshape") }
-            }
-        }
-        .navigationTitle("بیشتر")
     }
 }

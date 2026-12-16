@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /// مدیریت داده (editor role): read-only views of the web admin tables. Editing stays in the
 /// web app; every list here uses the same GET endpoints as frontend/src/pages/admin.
@@ -6,20 +7,32 @@ struct AdminView: View {
     var body: some View {
         List {
             Section {
-                NavigationLink { UnmappedPage() } label: { Label("صف نگاشت نام‌ها", systemImage: "questionmark.folder") }
-                NavigationLink { RulesPage() } label: { Label("قواعد نگاشت", systemImage: "arrow.triangle.branch") }
-                NavigationLink { NationalStatsPage() } label: { Label("آمار ملی", systemImage: "building.columns") }
-                NavigationLink { AdminLinksPage() } label: { Label("حلقه‌های زنجیره", systemImage: "link") }
-                NavigationLink { TariffsPage() } label: { Label("تعرفه انرژی", systemImage: "bolt") }
-                NavigationLink { OfficialRatiosPage() } label: { Label("نسبت‌های رسمی", systemImage: "percent") }
-                NavigationLink { ManualPricesPage() } label: { Label("قیمت‌های دستی", systemImage: "square.and.pencil") }
-                NavigationLink { CollectorRunsPage() } label: { Label("اجرای جمع‌آورها", systemImage: "arrow.clockwise.circle") }
-                NavigationLink { UsersPage() } label: { Label("کاربران", systemImage: "person.2") }
+                row("صف نگاشت نام‌ها", "questionmark.folder.fill", DS.Palette.warn) { UnmappedPage() }
+                row("قواعد نگاشت", "arrow.triangle.branch", DS.Palette.series(3)) { RulesPage() }
+                row("آمار ملی", "building.columns.fill", DS.Palette.series(2)) { NationalStatsPage() }
+                row("حلقه‌های زنجیره", "link", DS.Palette.accent) { AdminLinksPage() }
+                row("تعرفه انرژی", "bolt.fill", DS.Palette.ember) { TariffsPage() }
+                row("نسبت‌های رسمی", "percent", DS.Palette.up) { OfficialRatiosPage() }
+                row("قیمت‌های دستی", "square.and.pencil", DS.Palette.series(4)) { ManualPricesPage() }
+                row("اجرای جمع‌آورها", "arrow.clockwise", DS.Palette.series(6)) { CollectorRunsPage() }
+                row("کاربران", "person.2.fill", Color.gray) { UsersPage() }
             } footer: {
                 Text("فقط خواندنی. برای ویرایش، بارگذاری فایل و تأیید آمار از داشبورد وب استفاده کنید.")
             }
         }
+        .scrollContentBackground(.hidden)
+        .canvasBackground()
         .navigationTitle("مدیریت داده")
+    }
+
+    private func row<D: View>(_ title: String, _ symbol: String, _ color: Color, @ViewBuilder destination: @escaping () -> D) -> some View {
+        NavigationLink { destination() } label: {
+            HStack(spacing: DS.Space.m) {
+                SymbolBadge(symbol: symbol, color: color, size: 30)
+                Text(title).font(.fa(.body, weight: .medium))
+            }
+            .padding(.vertical, 2)
+        }
     }
 }
 
@@ -273,25 +286,61 @@ struct CollectorRunsPage: View {
                load: { try await session.source.adminCollectorRuns(limit: 50) }) { r in
             Section {
                 ForEach(Array(r.enumerated()), id: \.offset) { _, run in
-                    VStack(alignment: .leading, spacing: 3) {
-                        HStack {
-                            StatusDot(status: run.status)
-                            Text(run.collector).font(.fa(.subheadline, weight: .bold))
-                            Text(run.window).font(.fa(.caption)).foregroundStyle(.secondary)
-                            Spacer()
-                            Text(Fmt.label(Fmt.statusLabel, run.status)).font(.fa(.caption))
-                        }
-                        HStack {
-                            if let rows = run.rows { Text(Fmt.faDigits(rows) + " ردیف") }
-                            if let s = run.startedAt { Text(Fmt.faDigits(s)) }
-                        }
-                        .font(.fa(.caption2)).foregroundStyle(.secondary)
-                        if let e = run.error, !e.isEmpty { Text(e).font(.fa(.caption2)).foregroundStyle(.red).lineLimit(3) }
-                    }
+                    CollectorRunRow(run: run)
                 }
             }
         }
         .navigationTitle("اجرای جمع‌آورها")
+    }
+}
+
+private struct CollectorRunRow: View {
+    let run: CollectorRun
+    var body: some View {
+        let started = Fmt.dateTimeParts(run.startedAt)
+        VStack(alignment: .leading, spacing: 5) {
+            HStack(spacing: 6) {
+                StatusDot(status: run.status)
+                Text(run.collector).font(.fa(.subheadline, weight: .bold))
+                Spacer()
+                Tag(text: Fmt.label(Fmt.statusLabel, run.status), color: Theme.color(forStatus: run.status))
+            }
+            // Date and time as separate runs so RTL keeps «date · time» order.
+            HStack(spacing: 4) {
+                Image(systemName: "clock").imageScale(.small)
+                Text(started.date)
+                if let t = started.time { Text(t).fontWeight(.semibold) }
+                if let rows = run.rows {
+                    Text("·")
+                    Text(Fmt.faDigits(rows) + " ردیف")
+                }
+            }
+            .font(.fa(.caption))
+            .foregroundStyle(.secondary)
+            Text("بازه: " + window)
+                .font(.fa(.caption2))
+                .foregroundStyle(.tertiary)
+            if let e = run.error, !e.isEmpty {
+                Text(e).font(.fa(.caption2)).foregroundStyle(DS.Palette.down).lineLimit(3)
+            }
+        }
+        .padding(.vertical, 2)
+        .accessibilityElement(children: .combine)
+        .contextMenu {
+            Button { UIPasteboard.general.string = run.collector + " " + run.window } label: { Label("کپی", systemImage: "doc.on.doc") }
+            if let e = run.error, !e.isEmpty {
+                Button { UIPasteboard.general.string = e } label: { Label("کپی خطا", systemImage: "exclamationmark.bubble") }
+            }
+        }
+    }
+
+    /// "1405/09/14-1405/09/15" → "۱۴ آذر ۱۴۰۵ تا ۱۵ آذر ۱۴۰۵".
+    private var window: String {
+        let parts = run.window.split(separator: "-").map(String.init)
+        if parts.count == 2, parts[0].contains("/") {
+            return Fmt.jDate(parts[0]) + " تا " + Fmt.jDate(parts[1])
+        }
+        return Fmt.isolate(Fmt.faDigits(run.window))
     }
 }
 

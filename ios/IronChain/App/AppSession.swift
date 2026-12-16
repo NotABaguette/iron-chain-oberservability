@@ -231,7 +231,7 @@ final class GlobalParams {
 
     func activePreset(_ meta: Meta?) -> Int? {
         guard let meta, effectiveTo(meta) == meta.months.max else { return nil }
-        for n in [12, Self.defaultRangeMonths, 60, 0] {
+        for n in [3, 6, 12, Self.defaultRangeMonths, 60, 0] {
             let f = n == 0 ? meta.months.min : max(YM.add(meta.months.max, -(n - 1)), meta.months.min)
             if effectiveFrom(meta) == f { return n }
         }

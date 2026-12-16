@@ -27,6 +27,25 @@ Dark mode and Dynamic Type are supported.
 (`frontend/src/api/mock.ts`), exported to `IronChain/Resources/DemoData/demo.json` by
 `node ios/tools/gen-demo-data.mjs` (re-run it after changing mock.ts).
 
+## Design (v2)
+
+- Built with Xcode 26 / the iOS 26 SDK; runs on iOS 18+. On iOS 26 the tab bar, toolbars, segmented
+  pills and floating buttons use Liquid Glass (`glassEffect`, `.glass` / `.glassProminent` buttons,
+  `tabBarMinimizeBehavior(.onScrollDown)`); content stays on opaque cards, as the HIG asks. iOS 18
+  falls back to system materials.
+- Design system in `IronChain/UI/DesignSystem.swift`: one cobalt accent, semantic up/down/warn colours
+  with dark and Increase Contrast variants, Vazirmatn in seven weights with Persian digits, 4-pt spacing,
+  continuous corner radii, MeshGradient brand backdrop.
+- Charts: drag to scrub (lollipop rule, value bubble, selection haptics), gradient area fills,
+  3M/6M/1Y/3Y/All range pills, at most ~4 axis labels. Time runs left to right, like Persian market sites.
+- Overview: hero with the reference billet price, sparkline and FX; swipeable snapping chain cards
+  (ore → … → rebar) that zoom into a product detail; long-press for a context menu.
+- Ratios and Codal: swipe between sub-sections. Codal letters: swipe actions (open / copy).
+- Dynamic Type up to accessibility sizes (grids collapse to one column), VoiceOver labels on cards and
+  chart marks, Reduce Motion respected.
+- CI screenshots: every page in light and dark plus Dynamic Type xxxLarge samples
+  (`IronChain-screenshots.zip` has `light/`, `dark/`, `large/`).
+
 ## Install on your iPhone without a developer account
 
 Every push to the `ios-app` branch builds the app on GitHub Actions (`.github/workflows/ios-ipa.yml`),

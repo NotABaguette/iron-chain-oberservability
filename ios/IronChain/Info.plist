@@ -51,6 +51,9 @@
 		<string>Vazirmatn-Regular.ttf</string>
 		<string>Vazirmatn-Medium.ttf</string>
 		<string>Vazirmatn-Bold.ttf</string>
+		<string>Vazirmatn-Light.ttf</string>
+		<string>Vazirmatn-SemiBold.ttf</string>
+		<string>Vazirmatn-Black.ttf</string>
 	</array>
 	<key>IronChainDefaultServer</key>
 	<string>$(IRONCHAIN_DEFAULT_SERVER)</string>

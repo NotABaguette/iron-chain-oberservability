@@ -1,7 +1,7 @@
 import XCTest
 
-/// Launches the app once per screen with screenshot launch arguments (demo data) and attaches a
-/// PNG. CI exports the attachments from the .xcresult with xcresulttool.
+/// Captures every page in light and dark mode plus large Dynamic Type samples (demo data).
+/// Attachment names: "<light|dark|large>-NN-page"; CI sorts them into folders.
 final class ScreenshotTests: XCTestCase {
     static let screens: [(String, String)] = [
         ("onboarding", "01-onboarding"),
@@ -25,29 +25,38 @@ final class ScreenshotTests: XCTestCase {
         ("admin-runs", "19-admin-collector-runs"),
     ]
 
+    static let largeTypeScreens: Set<String> = ["overview", "prices", "margins"]
+
     override func setUp() {
         continueAfterFailure = true
     }
 
+    private func capture(_ screen: String, name: String, extra: [String]) {
+        let app = XCUIApplication()
+        app.launchArguments = ["-screenshot-demo", "-screenshot-screen", screen] + extra
+        app.launch()
+        let loading = app.descendants(matching: .any)["در حال دریافت داده"]
+        let deadline = Date().addingTimeInterval(12)
+        while Date() < deadline && loading.exists {
+            Thread.sleep(forTimeInterval: 0.4)
+        }
+        Thread.sleep(forTimeInterval: 2.0)
+        XCTAssertEqual(app.state, .runningForeground, "app not in foreground on " + screen)
+        let att = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        att.name = name
+        att.lifetime = .keepAlways
+        add(att)
+        app.terminate()
+    }
+
     func testCaptureAllScreens() {
-        for (screen, name) in Self.screens {
-            let app = XCUIApplication()
-            app.launchArguments = ["-screenshot-demo", "-screenshot-screen", screen]
-            app.launch()
-            // Wait for data: demo responses answer after ~150 ms; charts and lists need a moment.
-            let deadline = Date().addingTimeInterval(12)
-            while Date() < deadline {
-                if app.staticTexts["در حال دریافت داده…"].exists { Thread.sleep(forTimeInterval: 0.5); continue }
-                break
+        for mode in ["light", "dark"] {
+            for (screen, name) in Self.screens {
+                capture(screen, name: mode + "-" + name, extra: ["-screenshot-appearance", mode])
             }
-            Thread.sleep(forTimeInterval: 2.5)
-            XCTAssertEqual(app.state, .runningForeground, "app not in foreground on " + screen)
-            let shot = XCUIScreen.main.screenshot()
-            let att = XCTAttachment(screenshot: shot)
-            att.name = name
-            att.lifetime = .keepAlways
-            add(att)
-            app.terminate()
+        }
+        for (screen, name) in Self.screens where Self.largeTypeScreens.contains(screen) {
+            capture(screen, name: "large-" + name, extra: ["-screenshot-appearance", "light", "-screenshot-large-type"])
         }
     }
 }

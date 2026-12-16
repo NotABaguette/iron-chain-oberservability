@@ -27,7 +27,7 @@ concurrency:
 jobs:
   ipa:
     runs-on: macos-15
-    timeout-minutes: 40
+    timeout-minutes: 60
     env:
       DEFAULT_SERVER: ${{ inputs.default_server || '' }}
     defaults:
@@ -36,10 +36,11 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
-      - name: Select Xcode (16.4 like the Fitme pipeline, else the newest installed)
+      - name: Select Xcode 26 (iOS 26 SDK for Liquid Glass; newest 26.x installed)
         run: |
-          if [ -d /Applications/Xcode_16.4.app ]; then x=/Applications/Xcode_16.4.app
-          else x="$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)"; fi
+          ls -d /Applications/Xcode_*.app
+          x="$(ls -d /Applications/Xcode_26*.app 2>/dev/null | grep -v -i beta | sort -V | tail -1)"
+          test -n "$x" || { echo "::error::no Xcode 26 on this runner (the app uses iOS 26 APIs)"; exit 1; }
           echo "DEVELOPER_DIR=$x/Contents/Developer" >> "$GITHUB_ENV"
           echo "Using $x"
 
@@ -57,17 +58,25 @@ jobs:
       - name: Unit tests (iOS Simulator)
         run: |
           set -o pipefail
+          sdk="$(xcrun --sdk iphonesimulator --show-sdk-version)"
+          echo "Simulator SDK: $sdk"
           udid="$(xcrun simctl list devices available -j | python3 -c '
           import json,sys
+          sdk=tuple(int(x) for x in sys.argv[1].split("."))[:2]
           d=json.load(sys.stdin)["devices"]
           best=None
           for rt,devs in d.items():
               if "iOS" not in rt: continue
               v=tuple(int(x) for x in rt.split("iOS-")[-1].split("-") if x.isdigit())
+              if v[:2]>sdk: continue
               for dv in devs:
-                  if dv["name"].startswith("iPhone") and (best is None or v>best[0]): best=(v,dv["udid"],dv["name"],rt)
+                  if not dv["name"].startswith("iPhone"): continue
+                  # Prefer the iPhone 17 Pro Max (the owner phone), then the newest runtime.
+                  key=(v, dv["name"]=="iPhone 17 Pro Max", "Pro Max" in dv["name"])
+                  if best is None or key>best[0]: best=(key,dv["udid"],dv["name"],rt)
+          sys.stderr.write("chosen: %s\n" % (best,))
           print(best[1] if best else "")
-          ')"
+          ' "$sdk")"
           test -n "$udid" || { echo "::error::no iPhone simulator available"; xcrun simctl list devices available; exit 1; }
           echo "Simulator: $udid"
           echo "SIM_UDID=$udid" >> "$GITHUB_ENV"
@@ -98,11 +107,11 @@ jobs:
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
             2>&1 | tee "$RUNNER_TEMP/shots.log" | grep -E "error:|failed|Executed|TEST (SUCCEEDED|FAILED)" || true
           shots="$RUNNER_TEMP/screenshots"
-          rm -rf "$shots" "$RUNNER_TEMP/shots-export"; mkdir -p "$shots" "$RUNNER_TEMP/shots-export"
+          rm -rf "$shots" "$RUNNER_TEMP/shots-export" "$RUNNER_TEMP/shots-tree"; mkdir -p "$shots" "$RUNNER_TEMP/shots-export" "$RUNNER_TEMP/shots-tree"
           xcrun xcresulttool export attachments --path "$RUNNER_TEMP/shots.xcresult" --output-path "$RUNNER_TEMP/shots-export" || true
-          python3 - "$RUNNER_TEMP/shots-export" "$shots" <<'PY'
+          python3 - "$RUNNER_TEMP/shots-export" "$shots" "$RUNNER_TEMP/shots-tree" <<'PY'
           import json, os, re, shutil, sys
-          src, dst = sys.argv[1], sys.argv[2]
+          src, dst, tree = sys.argv[1], sys.argv[2], sys.argv[3]
           man = os.path.join(src, "manifest.json")
           items = []
           if os.path.exists(man):
@@ -118,11 +127,14 @@ jobs:
               if not base.lower().endswith(".png"):
                   base += ".png"
               shutil.copy(os.path.join(src, f), os.path.join(dst, base)); n += 1
+              mode, _, rest = base.partition("-")
+              os.makedirs(os.path.join(tree, mode), exist_ok=True)
+              shutil.copy(os.path.join(src, f), os.path.join(tree, mode, rest))
           print("exported", n, "screenshots")
           PY
           ls -la "$shots"
-          (cd "$shots" && zip -qry "$RUNNER_TEMP/IronChain-screenshots.zip" .)
-          test "$(ls "$shots" | wc -l)" -ge 15 || { echo "::error::too few screenshots"; exit 1; }
+          (cd "$RUNNER_TEMP/shots-tree" && zip -qry "$RUNNER_TEMP/IronChain-screenshots.zip" .)
+          test "$(ls "$shots" | wc -l)" -ge 38 || { echo "::error::too few screenshots"; exit 1; }
           grep -q "TEST SUCCEEDED" "$RUNNER_TEMP/shots.log"
 
       - name: Build for iPhone (Release, unsigned)

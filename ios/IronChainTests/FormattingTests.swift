@@ -71,4 +71,19 @@ final class FormattingTests: XCTestCase {
         XCTAssertEqual(p.effectiveFrom(meta), "1404/10")
         XCTAssertEqual(p.activePreset(meta), 12)
     }
+
+    func testRedesignHelpers() {
+        let parts = Fmt.dateTimeParts("1405/09/15 02:00:00")
+        XCTAssertTrue(parts.date.contains("آذر"))
+        XCTAssertEqual(parts.time, "۰۲:۰۰")
+        XCTAssertNil(Fmt.dateTimeParts("1405/09/15").time)
+        XCTAssertEqual(Fmt.axis("1404/05/12"), "۰۵/۱۲")
+        let x = (0..<36).map { YM.add("1402/10", $0) }
+        let ticks = axisTicks(x)
+        XCTAssertEqual(ticks.first, x.first)
+        XCTAssertEqual(ticks.last, x.last)
+        XCTAssertLessThanOrEqual(ticks.count, 5)
+        XCTAssertEqual(lastChange([100, nil, 110]) ?? 0, 10, accuracy: 0.0001)
+        XCTAssertEqual(normalize("۱۴۰۴"), "1404")
+    }
 }
