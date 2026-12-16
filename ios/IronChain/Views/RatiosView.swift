@@ -366,18 +366,20 @@ private struct RatioPairPage: View {
 
     private func side(_ title: String, product: Binding<String>, source: Binding<String>,
                       products: [SegmentItem<String>], sources: [SegmentItem<String>]) -> some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: DS.Space.s) {
-                Text(title).font(.fa(.caption, weight: .bold)).foregroundStyle(.secondary).frame(width: 36, alignment: .leading)
-                MenuPill(title: "محصول", items: products, selection: product)
-                MenuPill(title: "منبع", items: sources, selection: source)
-                Spacer(minLength: 0)
-            }
-            VStack(alignment: .leading, spacing: DS.Space.s) {
-                Text(title).font(.fa(.caption, weight: .bold)).foregroundStyle(.secondary)
-                MenuPill(title: "محصول", items: products, selection: product)
-                MenuPill(title: "منبع", items: sources, selection: source)
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title).font(.fa(.caption, weight: .bold)).foregroundStyle(.secondary)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: DS.Space.s) {
+                    MenuPill(title: "محصول", items: products, selection: product, showTitle: false)
+                    MenuPill(title: "منبع", items: sources, selection: source, showTitle: false)
+                    Spacer(minLength: 0)
+                }
+                VStack(alignment: .leading, spacing: DS.Space.s) {
+                    MenuPill(title: "محصول", items: products, selection: product, showTitle: false)
+                    MenuPill(title: "منبع", items: sources, selection: source, showTitle: false)
+                }
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }

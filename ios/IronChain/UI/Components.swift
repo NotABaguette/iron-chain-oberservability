@@ -160,6 +160,7 @@ struct Loader<T, Content: View>: View {
             }
         }
         .listStyle(.insetGrouped)
+        .listSectionSpacing(.compact)
         .scrollContentBackground(.hidden)
         .canvasBackground()
         .refreshable { await reload() }
@@ -480,7 +481,11 @@ struct ChipPicker<V: Hashable>: View {
             }
             .padding(.horizontal, -DS.Space.l)
             .sensoryFeedback(.selection, trigger: selection)
-            .onAppear { proxy.scrollTo(selection, anchor: .center) }
+            .task {
+                // Wait one layout pass so the selected chip exists, then bring it into view.
+                try? await Task.sleep(for: .milliseconds(80))
+                proxy.scrollTo(selection, anchor: .center)
+            }
         }
     }
 }
@@ -490,6 +495,7 @@ struct MenuPill<V: Hashable>: View {
     let title: String
     let items: [SegmentItem<V>]
     @Binding var selection: V
+    var showTitle = true
     var body: some View {
         Menu {
             Picker(title, selection: $selection) {
@@ -497,7 +503,7 @@ struct MenuPill<V: Hashable>: View {
             }
         } label: {
             HStack(spacing: 6) {
-                Text(title).foregroundStyle(.secondary)
+                if showTitle { Text(title).foregroundStyle(.secondary) }
                 Text(items.first { $0.value == selection }?.title ?? "—").fontWeight(.semibold)
                 Image(systemName: "chevron.down").font(.system(size: 10, weight: .bold)).foregroundStyle(.secondary)
             }
