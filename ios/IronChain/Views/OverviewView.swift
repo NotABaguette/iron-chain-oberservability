@@ -59,9 +59,7 @@ private struct OverviewContent: View {
 
         Section {
             ForEach(ov.nodes) { n in
-                NavigationLink {
-                    ProductPriceView(code: n.product, name: n.nameFa)
-                } label: {
+                NavigationLink(value: n.product) {
                     NodeRow(n: n, unit: ov.unit, refName: ov.ref.nameFa)
                 }
             }

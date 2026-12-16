@@ -5,6 +5,7 @@ struct IronChainApp: App {
     @State private var session = AppSession()
 
     init() {
+        ScreenshotMode.registerDefaults()
         Theme.configureAppearance()
     }
 
@@ -62,11 +63,18 @@ struct AppMark: View {
 
 struct MainTabView: View {
     @Environment(AppSession.self) private var session
-    @State private var tab = 0
+    @State private var tab = ScreenshotMode.tab
+    @State private var overviewPath: [String] = ScreenshotMode.screen == "overview-detail" ? ["billet"] : []
+    @State private var morePath: [MoreRoute] = ScreenshotMode.morePath
 
     var body: some View {
         TabView(selection: $tab) {
-            NavigationStack { OverviewView() }
+            NavigationStack(path: $overviewPath) {
+                OverviewView()
+                    .navigationDestination(for: String.self) { code in
+                        ProductPriceView(code: code, name: session.meta?.productName(code) ?? code)
+                    }
+            }
                 .tabItem { Label("زنجیره", systemImage: "link") }
                 .tag(0)
             NavigationStack { PricesView() }
@@ -78,7 +86,19 @@ struct MainTabView: View {
             NavigationStack { MarginsView() }
                 .tabItem { Label("حاشیه سود", systemImage: "chart.bar.xaxis") }
                 .tag(3)
-            NavigationStack { MoreView() }
+            NavigationStack(path: $morePath) {
+                MoreView()
+                    .navigationDestination(for: MoreRoute.self) { route in
+                        switch route {
+                        case .fx: FxView()
+                        case .codal: CodalView()
+                        case .balance: BalanceView()
+                        case .settings: SettingsView()
+                        case .admin: AdminView()
+                        case .adminRuns: CollectorRunsPage()
+                        }
+                    }
+            }
                 .tabItem { Label("بیشتر", systemImage: "ellipsis.circle") }
                 .tag(4)
         }

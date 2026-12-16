@@ -6,7 +6,7 @@ struct PricesView: View {
     @AppStorage("prices.products") private var productsCSV = "billet,rebar,hrc"
     @AppStorage("prices.grain") private var grain = "month"
     @State private var filters = false
-    @State private var picking = false
+    @State private var picking = ScreenshotMode.openProductPicker
     private let show: Set<FilterKind> = [.unit, .source, .range]
 
     private var selected: [String] { productsCSV.split(separator: ",").map(String.init).filter { !$0.isEmpty } }

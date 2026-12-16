@@ -264,7 +264,7 @@ private struct ManualPricesPage: View {
     }
 }
 
-private struct CollectorRunsPage: View {
+struct CollectorRunsPage: View {
     @Environment(AppSession.self) private var session
     var body: some View {
         Loader(id: "ac|" + String(session.isDemo),

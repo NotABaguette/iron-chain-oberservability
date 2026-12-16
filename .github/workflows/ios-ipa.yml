@@ -70,6 +70,7 @@ jobs:
           ')"
           test -n "$udid" || { echo "::error::no iPhone simulator available"; xcrun simctl list devices available; exit 1; }
           echo "Simulator: $udid"
+          echo "SIM_UDID=$udid" >> "$GITHUB_ENV"
           xcodebuild test \
             -project IronChain.xcodeproj \
             -scheme IronChain \
@@ -79,6 +80,50 @@ jobs:
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
             2>&1 | tee "$RUNNER_TEMP/test.log" | grep -E "error:|Test Case .* (passed|failed)|Executed|TEST (SUCCEEDED|FAILED)|\*\* TEST" || true
           grep -q "TEST SUCCEEDED" "$RUNNER_TEMP/test.log"
+
+      - name: Screenshots of every page (iOS Simulator, demo mode)
+        run: |
+          set -o pipefail
+          udid="$SIM_UDID"
+          xcrun simctl boot "$udid" || true
+          xcrun simctl bootstatus "$udid" -b || true
+          xcrun simctl ui "$udid" appearance light || true
+          xcrun simctl status_bar "$udid" override --time 9:41 --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3 || true
+          xcodebuild test \
+            -project IronChain.xcodeproj \
+            -scheme IronChainScreenshots \
+            -destination "id=$udid" \
+            -derivedDataPath "$RUNNER_TEMP/DerivedDataTest" \
+            -resultBundlePath "$RUNNER_TEMP/shots.xcresult" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            2>&1 | tee "$RUNNER_TEMP/shots.log" | grep -E "error:|failed|Executed|TEST (SUCCEEDED|FAILED)" || true
+          shots="$RUNNER_TEMP/screenshots"
+          rm -rf "$shots" "$RUNNER_TEMP/shots-export"; mkdir -p "$shots" "$RUNNER_TEMP/shots-export"
+          xcrun xcresulttool export attachments --path "$RUNNER_TEMP/shots.xcresult" --output-path "$RUNNER_TEMP/shots-export" || true
+          python3 - "$RUNNER_TEMP/shots-export" "$shots" <<'PY'
+          import json, os, re, shutil, sys
+          src, dst = sys.argv[1], sys.argv[2]
+          man = os.path.join(src, "manifest.json")
+          items = []
+          if os.path.exists(man):
+              for t in json.load(open(man)):
+                  items += t.get("attachments", [])
+          n = 0
+          for a in items:
+              f = a.get("exportedFileName")
+              name = a.get("suggestedHumanReadableName") or f
+              if not f or not os.path.exists(os.path.join(src, f)):
+                  continue
+              base = re.sub(r"_\d+_[0-9A-Fa-f-]{36}(?=\.\w+$)", "", name)
+              if not base.lower().endswith(".png"):
+                  base += ".png"
+              shutil.copy(os.path.join(src, f), os.path.join(dst, base)); n += 1
+          print("exported", n, "screenshots")
+          PY
+          ls -la "$shots"
+          (cd "$shots" && zip -qry "$RUNNER_TEMP/IronChain-screenshots.zip" .)
+          test "$(ls "$shots" | wc -l)" -ge 15 || { echo "::error::too few screenshots"; exit 1; }
+          grep -q "TEST SUCCEEDED" "$RUNNER_TEMP/shots.log"
 
       - name: Build for iPhone (Release, unsigned)
         run: |
@@ -118,11 +163,13 @@ jobs:
       - name: Upload IPA artifact
         uses: actions/upload-artifact@v4
         with:
-          name: IronChain-unsigned-ipa
+          name: IronChain-unsigned-ipa-and-screenshots
           path: |
             ${{ runner.temp }}/ipa/IronChain.ipa
             ${{ runner.temp }}/ipa/IronChain-allow-http.ipa
             ${{ runner.temp }}/ipa/sha256.txt
+            ${{ runner.temp }}/screenshots/*.png
+            ${{ runner.temp }}/IronChain-screenshots.zip
           retention-days: 14
           if-no-files-found: error
 
@@ -135,7 +182,7 @@ jobs:
           if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             tag="$tag-$GITHUB_RUN_NUMBER"
           fi
-          gh release create "$tag" "$RUNNER_TEMP/ipa/IronChain.ipa" "$RUNNER_TEMP/ipa/IronChain-allow-http.ipa" \
+          gh release create "$tag" "$RUNNER_TEMP/ipa/IronChain.ipa" "$RUNNER_TEMP/ipa/IronChain-allow-http.ipa" "$RUNNER_TEMP/IronChain-screenshots.zip" "$RUNNER_TEMP"/screenshots/*.png \
             --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" \
             --title "IronChain iOS (unsigned) $tag" \
@@ -151,5 +198,6 @@ jobs:
           path: |
             ${{ runner.temp }}/test.log
             ${{ runner.temp }}/build.log
+            ${{ runner.temp }}/shots.log
           retention-days: 7
           if-no-files-found: ignore

@@ -55,6 +55,15 @@ final class AppSession {
     // MARK: launch
 
     func bootstrap() async {
+        if ScreenshotMode.active {
+            if ScreenshotMode.screen == "onboarding" { phase = .onboarding; return }
+            isDemo = true
+            source = DemoDataSource()
+            if ScreenshotMode.screen == "login" { phase = .login; return }
+            phase = .ready(Me(username: "demo", role: .editor))
+            await loadMeta()
+            return
+        }
         if isDemo {
             source = DemoDataSource()
             phase = .ready(Me(username: "demo", role: .editor))

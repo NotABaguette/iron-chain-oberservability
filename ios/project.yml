@@ -53,6 +53,18 @@ targets:
       base:
         GENERATE_INFOPLIST_FILE: YES
         PRODUCT_BUNDLE_IDENTIFIER: com.notabaguette.ironchain.tests
+  IronChainUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: IronChainUITests
+    dependencies:
+      - target: IronChain
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: com.notabaguette.ironchain.uitests
+        TEST_TARGET_NAME: IronChain
 schemes:
   IronChain:
     build:
@@ -63,3 +75,12 @@ schemes:
       config: Debug
       targets:
         - IronChainTests
+  IronChainScreenshots:
+    build:
+      targets:
+        IronChain: all
+        IronChainUITests: [test]
+    test:
+      config: Debug
+      targets:
+        - IronChainUITests
