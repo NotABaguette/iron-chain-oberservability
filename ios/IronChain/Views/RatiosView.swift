@@ -178,26 +178,29 @@ private struct RatioMatrixPage: View {
 
 private struct MatrixGrid: View {
     let r: RatioMatrixResponse
+
+    private func value(_ i: Int, _ j: Int) -> Double? {
+        guard i < r.matrix.count, j < r.matrix[i].count else { return nil }
+        return r.matrix[i][j]
+    }
+
     var body: some View {
         ScrollView(.horizontal) {
-            Grid(alignment: .center, horizontalSpacing: 6, verticalSpacing: 6) {
-                GridRow {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 6) {
                     Text("÷").font(.fa(.caption, weight: .bold)).frame(width: 96)
                     ForEach(r.products) { c in
                         Text(c.nameFa).font(.fa(.caption2, weight: .bold)).lineLimit(2).frame(width: 64)
                     }
                 }
-                ForEach(r.products.indices, id: \.self) { i in
-                    GridRow {
-                        Text(r.products[i].nameFa).font(.fa(.caption2, weight: .bold)).lineLimit(2)
+                ForEach(Array(r.products.enumerated()), id: \.offset) { i, row in
+                    HStack(spacing: 6) {
+                        Text(row.nameFa).font(.fa(.caption2, weight: .bold)).lineLimit(2)
                             .frame(width: 96, alignment: .leading)
-                        ForEach(r.products.indices, id: \.self) { j in
-                            let v = i < r.matrix.count && j < r.matrix[i].count ? r.matrix[i][j] : nil
-                            Text(Fmt.ratioNum(v))
-                                .font(.fa(.caption2)).monospacedDigit()
-                                .frame(width: 64, height: 30)
-                                .background(cellColor(v, diagonal: i == j), in: RoundedRectangle(cornerRadius: 6))
-                                .accessibilityLabel(r.products[i].nameFa + " ÷ " + r.products[j].nameFa + ": " + Fmt.ratioNum(v))
+                        ForEach(Array(r.products.enumerated()), id: \.offset) { j, col in
+                            MatrixCell(text: Fmt.ratioNum(value(i, j)),
+                                       label: row.nameFa + " ÷ " + col.nameFa + ": " + Fmt.ratioNum(value(i, j)),
+                                       color: cellColor(value(i, j), diagonal: i == j))
                         }
                     }
                 }
@@ -207,9 +210,22 @@ private struct MatrixGrid: View {
     }
 
     private func cellColor(_ v: Double?, diagonal: Bool) -> Color {
-        guard let v, !diagonal else { return Color.secondary.opacity(0.08) }
+        guard let v, !diagonal, v > 0 else { return Color.secondary.opacity(0.08) }
         if v >= 1 { return Color.accentColor.opacity(min(0.45, 0.08 + log10(v) * 0.25)) }
-        return Color.orange.opacity(min(0.45, 0.08 + log10(1 / max(v, 0.0001)) * 0.25))
+        return Color.orange.opacity(min(0.45, 0.08 + log10(1 / v) * 0.25))
+    }
+}
+
+private struct MatrixCell: View {
+    let text: String
+    let label: String
+    let color: Color
+    var body: some View {
+        Text(text)
+            .font(.fa(.caption2)).monospacedDigit()
+            .frame(width: 64, height: 30)
+            .background(color, in: RoundedRectangle(cornerRadius: 6))
+            .accessibilityLabel(label)
     }
 }
 
