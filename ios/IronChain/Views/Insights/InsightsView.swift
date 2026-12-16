@@ -44,6 +44,7 @@ func loadAnalytics(_ session: AppSession) async throws -> Loaded<AnalyticsBundle
     return try await AnalyticsLoader.load(session: session.source, meta: session.meta, priceSource: p.source, ref: p.ref, method: p.method)
 }
 
+@MainActor
 func analyticsID(_ session: AppSession, _ tag: String) -> String {
     let p = session.params
     return [tag, p.source, p.ref, p.method, session.meta == nil ? "nometa" : "meta", String(session.isDemo)].joined(separator: "|")

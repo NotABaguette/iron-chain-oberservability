@@ -34,7 +34,7 @@ enum ScreenshotMode {
     /// Tab index shown first: 0 زنجیره, 1 قیمت‌ها, 2 نسبت‌ها, 3 حاشیه سود, 4 بیشتر.
     static var tab: Int {
         switch screen ?? "overview" {
-        case let s? where s.hasPrefix("insights"): return 0
+        case let s where s.hasPrefix("insights"): return 0
         case "prices", "prices-products": return 2
         case "ratios", "ratios-matrix", "ratios-pair": return 3
         case "overview", "overview-detail": return 1
