@@ -1,4 +1,6 @@
 > Research notes of 2026-12-18 (sources, access routes, licence terms, assessment codes). Claims are marked verified / snippet / not verified; check the provider before relying on a code.
+>
+> Owner decision (2026-12-18): licensing is handled by the owner's company and legal team. The app enforces no licence rules; the licence notes below are background only.
 
 # Global steel-chain price sources: access routes, licences, codes and import design
 
