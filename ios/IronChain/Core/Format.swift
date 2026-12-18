@@ -23,6 +23,14 @@ enum Fmt {
 
     static func faDigits(_ n: Int) -> String { faDigits(String(n)) }
 
+    /// Persian and Arabic-Indic digits back to ASCII (what the user typed → the API's shape).
+    static func latinDigits(_ s: String) -> String {
+        String(s.map { ch -> Character in
+            if !ch.isASCII, let v = ch.wholeNumberValue, (0...9).contains(v) { return Character(String(v)) }
+            return ch
+        })
+    }
+
     /// Formats with grouping, between minFrac and maxFrac decimals, in Persian digits.
     static func number(_ v: Double, minFrac: Int, maxFrac: Int) -> String {
         let f = NumberFormatter()

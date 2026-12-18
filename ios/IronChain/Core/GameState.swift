@@ -65,7 +65,7 @@ enum GameDay {
     }
 }
 
-struct SkillState: Codable, Equatable, Sendable {
+struct SkillState: Codable, Hashable, Sendable {
     var rating: Double = Elo.start
     var answered = 0
     var correct = 0
@@ -159,7 +159,7 @@ struct BossRecord: Codable, Equatable, Sendable {
 
 /// A call (prediction). Its id is `target:period`: one call per target and period, editable
 /// until `closesAt`.
-struct CallRecord: Codable, Equatable, Sendable, Identifiable {
+struct CallRecord: Codable, Hashable, Sendable, Identifiable {
     var id: String
     var target: String
     var nameFa: String

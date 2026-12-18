@@ -1,13 +1,19 @@
 import Foundation
 
-/// Every read endpoint the app uses. LiveDataSource calls the backend; DemoDataSource serves the
-/// web app's mock data (frontend/src/api/mock.ts) bundled as DemoData/demo.json.
-protocol DataSource: AnyObject {
+/// The two market series the trade journal reads (TradeJournal.swift). Kept apart so a test can
+/// record exactly what the journal asks for: whole ranges of every product, never a deal's details.
+protocol MarketFeed: AnyObject {
+    func prices(products: [String], source: String, unit: String, grain: String, from: String?, to: String?) async throws -> Loaded<PriceSeriesResponse>
+    func fx(grain: String, from: String?, to: String?) async throws -> Loaded<FxResponse>
+}
+
+/// Every read endpoint the app uses. LiveDataSource calls the backend; DemoDataSource serves
+/// responses captured from the real backend (DemoData/demo.json and game.json).
+/// Nothing the player does is ever sent: the game reads content only (no POST exists).
+protocol DataSource: MarketFeed {
     var isDemo: Bool { get }
     func meta() async throws -> Loaded<Meta>
     func overview(source: String, ref: String, method: String, unit: String) async throws -> Loaded<Overview>
-    func prices(products: [String], source: String, unit: String, grain: String, from: String?, to: String?) async throws -> Loaded<PriceSeriesResponse>
-    func fx(grain: String, from: String?, to: String?) async throws -> Loaded<FxResponse>
     func ratiosRef(source: String, ref: String, from: String?, to: String?) async throws -> Loaded<RatiosRefResponse>
     func ratioMatrix(ym: String, source: String) async throws -> Loaded<RatioMatrixResponse>
     func ratioPair(a: String, b: String, sourceA: String, sourceB: String, from: String?, to: String?) async throws -> Loaded<RatioPairResponse>
@@ -26,30 +32,33 @@ protocol DataSource: AnyObject {
     func adminPrices(source: String, product: String?) async throws -> Loaded<[ManualPrice]>
     func adminCollectorRuns(limit: Int) async throws -> Loaded<[CollectorRun]>
     func adminUsers() async throws -> Loaded<[AdminUser]>
-    // Game, opportunities, data quality and provenance (docs/api-contract.md, "Mobile").
-    func gameToday(since: String?) async throws -> Loaded<GameToday>
-    func gameBrief(day: String) async throws -> BriefResult
-    func gameAnswer(questionID: String, choice: String, ms: Int) async throws -> AnswerResult
-    func gamePredict(target: String, direction: String, stake: Int) async throws -> PredictResult
-    func gameProfile() async throws -> Loaded<GameProfileResponse>
-    func leaderboard(period: String) async throws -> Loaded<LeaderboardResponse>
+    // Game content, opportunities, data quality and provenance (docs/api-contract.md, "Mobile").
+    /// The raw bytes of a day's game content (nil = today, Tehran); the app caches them as sent.
+    func gameContent(day: String?, since: String?) async throws -> Data
+    /// The raw bytes of the call outcomes (nil = the server's default range).
+    func gameOutcomes(from: String?) async throws -> Data
     func opportunities(family: String?, limit: Int) async throws -> Loaded<OpportunitiesResponse>
     func quality() async throws -> Loaded<QualityResponse>
     func provenance(_ ref: ProvRef) async throws -> Loaded<Provenance>
 }
 
-/// Request bodies of the game POSTs.
-enum GameBody {
-    struct Brief: Encodable { let day: String }
-    struct Answer: Encodable {
-        let question_id: String
-        let choice: String
-        let ms: Int
+/// Endpoints shared by the live source and the tests that check what leaves the phone.
+extension Endpoint {
+    static func prices(products: [String], source: String, unit: String, grain: String, from: String?, to: String?) -> Endpoint {
+        Endpoint("/series/prices", ["products": products.joined(separator: ","), "source": source,
+                                    "unit": unit, "grain": grain, "from": from, "to": to])
     }
-    struct Predict: Encodable {
-        let target: String
-        let direction: String
-        let stake: Int
+
+    static func fx(grain: String, from: String?, to: String?) -> Endpoint {
+        Endpoint("/fx", ["grain": grain, "from": from, "to": to])
+    }
+
+    static func gameContent(day: String?, since: String?) -> Endpoint {
+        Endpoint("/game/content", ["day": day, "since": since])
+    }
+
+    static func gameOutcomes(from: String?) -> Endpoint {
+        Endpoint("/game/outcomes", ["from": from])
     }
 }
 
@@ -65,12 +74,11 @@ final class LiveDataSource: DataSource {
     }
 
     func prices(products: [String], source: String, unit: String, grain: String, from: String?, to: String?) async throws -> Loaded<PriceSeriesResponse> {
-        try await client.get(Endpoint("/series/prices", ["products": products.joined(separator: ","), "source": source,
-                                                         "unit": unit, "grain": grain, "from": from, "to": to]))
+        try await client.get(.prices(products: products, source: source, unit: unit, grain: grain, from: from, to: to))
     }
 
     func fx(grain: String, from: String?, to: String?) async throws -> Loaded<FxResponse> {
-        try await client.get(Endpoint("/fx", ["grain": grain, "from": from, "to": to]))
+        try await client.get(.fx(grain: grain, from: from, to: to))
     }
 
     func ratiosRef(source: String, ref: String, from: String?, to: String?) async throws -> Loaded<RatiosRefResponse> {
@@ -127,26 +135,16 @@ final class LiveDataSource: DataSource {
 
     // MARK: game & mobile
 
-    func gameToday(since: String?) async throws -> Loaded<GameToday> {
-        try await client.get(Endpoint("/game/today", ["since": since]))
+    func gameContent(day: String?, since: String?) async throws -> Data {
+        try await raw(.gameContent(day: day, since: since))
     }
 
-    func gameBrief(day: String) async throws -> BriefResult {
-        try await client.post("/game/brief", body: GameBody.Brief(day: day))
+    func gameOutcomes(from: String?) async throws -> Data {
+        try await raw(.gameOutcomes(from: from))
     }
 
-    func gameAnswer(questionID: String, choice: String, ms: Int) async throws -> AnswerResult {
-        try await client.post("/game/answer", body: GameBody.Answer(question_id: questionID, choice: choice, ms: max(0, ms)))
-    }
-
-    func gamePredict(target: String, direction: String, stake: Int) async throws -> PredictResult {
-        try await client.post("/game/predict", body: GameBody.Predict(target: target, direction: direction, stake: stake))
-    }
-
-    func gameProfile() async throws -> Loaded<GameProfileResponse> { try await client.get(Endpoint("/game/profile")) }
-
-    func leaderboard(period: String) async throws -> Loaded<LeaderboardResponse> {
-        try await client.get(Endpoint("/game/leaderboard", ["period": period]))
+    private func raw(_ ep: Endpoint) async throws -> Data {
+        try await client.send("GET", path: ep.path, query: ep.query.mapValues { Optional($0) })
     }
 
     func opportunities(family: String?, limit: Int) async throws -> Loaded<OpportunitiesResponse> {

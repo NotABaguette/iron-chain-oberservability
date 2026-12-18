@@ -368,7 +368,8 @@ struct GameContent: Decodable, Sendable {
     var week: String
     var weekday: Int?
     var generatedAt: String?
-    var dataAsOf: [String: String]?
+    /// Last date per source ("ime" → "1405/09/26"); a null date is dropped by `asOf`.
+    var dataAsOf: [String: JSONValue]?
     var brief: BriefContent?
     @OrEmpty var pool: [Question] = []
     @OrEmpty var placement: [Question] = []
@@ -378,6 +379,7 @@ struct GameContent: Decodable, Sendable {
     @OrEmpty var staleSources: [String] = []
 
     var cards: [GameCard] { brief?.cards ?? [] }
+    var asOf: [String: String] { (dataAsOf ?? [:]).compactMapValues { $0.isNull ? nil : $0.string } }
 }
 
 // MARK: - Outcomes (GET /api/game/outcomes)

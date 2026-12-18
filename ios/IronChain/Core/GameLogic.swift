@@ -6,7 +6,7 @@ import Foundation
 
 /// Level table from the contract: 1 شاگرد بازار (0 XP), 2 کارآموز (100), 3 معامله‌گر (300),
 /// 4 تحلیل‌گر (600), 5 کارشناس زنجیره (1000), 6 استاد بازار (1500), then one level per 600 XP
-/// with the title of level 6. The server's profile fields win when present.
+/// with the title of level 6. XP never goes down, so neither does the level.
 enum LevelMath {
     static let titles = ["شاگرد بازار", "کارآموز", "معامله‌گر", "تحلیل‌گر", "کارشناس زنجیره", "استاد بازار"]
     static let floors = [0, 100, 300, 600, 1000, 1500]
@@ -38,25 +38,6 @@ enum LevelMath {
     static func progress(xp: Int, floor: Int, next: Int?) -> Double {
         guard let next, next > floor else { return 1 }
         return min(1, max(0, Double(xp - floor) / Double(next - floor)))
-    }
-
-    /// Progress of a profile, using the server's floor / next when it sends them.
-    static func progress(_ p: GameProfile) -> Double {
-        let f = p.levelFloorXp ?? floor(level: p.level)
-        let n: Int? = p.levelFloorXp == nil && p.nextLevelXp == nil ? nextFloor(level: p.level) : p.nextLevelXp
-        return progress(xp: p.xp, floor: f, next: n)
-    }
-
-    /// XP still needed for the next level (nil at the top).
-    static func remaining(_ p: GameProfile) -> Int? {
-        let n: Int? = p.levelFloorXp == nil && p.nextLevelXp == nil ? nextFloor(level: p.level) : p.nextLevelXp
-        guard let n else { return nil }
-        return max(0, n - p.xp)
-    }
-
-    static func displayTitle(_ p: GameProfile) -> String {
-        if let t = p.levelTitleFa, !t.isEmpty { return t }
-        return title(level: p.level)
     }
 }
 
@@ -171,29 +152,108 @@ struct StoryPlayer: Equatable {
     var totalSeconds: TimeInterval { Double(count) * duration }
 }
 
-// MARK: - Quiz clock, speed bonus and combo
+// MARK: - Quiz timer, speed bonus and combo
 
-struct QuizClock: Equatable {
-    let limit: TimeInterval
-    let startedAt: Date
+/// How the quiz clock runs (docs/ios-design-rules.md, rule 15 and WCAG 2.2.1): the question's own
+/// limit, ten times that limit, or no timer at all. VoiceOver turns the standard timer off.
+enum TimerMode: String, Codable, Sendable, CaseIterable {
+    case standard, extended, off
 
-    init(limit: TimeInterval?, startedAt: Date) {
-        self.limit = max(1, limit ?? 20)
-        self.startedAt = startedAt
+    static let extendFactor = 10.0
+
+    /// The mode in effect: VoiceOver users never get the standard timer.
+    func effective(voiceOver: Bool) -> TimerMode {
+        voiceOver && self == .standard ? .off : self
     }
 
-    func elapsed(at now: Date) -> TimeInterval { max(0, now.timeIntervalSince(startedAt)) }
-    func remaining(at now: Date) -> TimeInterval { max(0, limit - elapsed(at: now)) }
-    /// 1 at the start, 0 when the time is up.
-    func fractionRemaining(at now: Date) -> Double { remaining(at: now) / limit }
-    func isOver(at now: Date) -> Bool { elapsed(at: now) >= limit }
-    /// The `ms` sent with the answer.
-    func milliseconds(at now: Date) -> Int { Int((elapsed(at: now) * 1000).rounded()) }
-    /// Whole seconds left, rounded up (shown in the ring).
-    func secondsLeft(at now: Date) -> Int { Int(remaining(at: now).rounded(.up)) }
+    /// Relaxed modes have no speed bonus.
+    var isRelaxed: Bool { self != .standard }
+
+    var labelFa: String {
+        switch self {
+        case .standard: return "زمان‌دار"
+        case .extended: return "زمان ده برابر"
+        case .off: return "بدون زمان"
+        }
+    }
 }
 
-/// The speed bonus shown while answering (the server's `speed_bonus` is authoritative after).
+/// The clock of one question. It counts only while running: the app pauses it when it leaves the
+/// foreground (or a sheet covers the question) and resumes it on return. With `.off` there is no
+/// limit and the time never runs out.
+struct QuizTimer: Equatable {
+    /// The question's own limit (time_limit_s).
+    let baseLimit: TimeInterval
+    let mode: TimerMode
+    private(set) var accumulated: TimeInterval = 0
+    private(set) var runningSince: Date?
+
+    init(limit: TimeInterval?, mode: TimerMode = .standard, start: Date) {
+        baseLimit = max(1, limit ?? 30)
+        self.mode = mode
+        runningSince = start
+    }
+
+    /// The limit in effect; nil without a timer.
+    var limit: TimeInterval? {
+        switch mode {
+        case .standard: return baseLimit
+        case .extended: return baseLimit * TimerMode.extendFactor
+        case .off: return nil
+        }
+    }
+
+    var isPaused: Bool { runningSince == nil }
+    var hasLimit: Bool { limit != nil }
+
+    func elapsed(at now: Date) -> TimeInterval {
+        accumulated + max(0, runningSince.map { now.timeIntervalSince($0) } ?? 0)
+    }
+
+    mutating func pause(at now: Date) {
+        guard let since = runningSince else { return }
+        accumulated += max(0, now.timeIntervalSince(since))
+        runningSince = nil
+    }
+
+    mutating func resume(at now: Date) {
+        guard runningSince == nil else { return }
+        runningSince = now
+    }
+
+    /// Seconds left; nil without a timer.
+    func remaining(at now: Date) -> TimeInterval? {
+        limit.map { max(0, $0 - elapsed(at: now)) }
+    }
+
+    /// 1 at the start, 0 when the time is up; nil without a timer.
+    func fractionRemaining(at now: Date) -> Double? {
+        guard let limit, let r = remaining(at: now) else { return nil }
+        return r / limit
+    }
+
+    func isOver(at now: Date) -> Bool {
+        guard let limit else { return false }
+        return elapsed(at: now) >= limit
+    }
+
+    /// Whole seconds left, rounded up (shown as a number next to the ring); nil without a timer.
+    func secondsLeft(at now: Date) -> Int? {
+        remaining(at: now).map { Int($0.rounded(.up)) }
+    }
+
+    /// The speed bonus if the player answered now (0 in relaxed modes).
+    func bonus(at now: Date) -> Int {
+        mode == .standard ? SpeedBonus.estimate(elapsed: elapsed(at: now), limit: baseLimit) : 0
+    }
+
+    /// What GameEngine.submit needs.
+    func timing(at now: Date) -> AnswerTiming {
+        AnswerTiming(elapsed: elapsed(at: now), limit: limit ?? baseLimit, relaxed: mode.isRelaxed)
+    }
+}
+
+/// The speed bonus (contract: ceil(5 × time left ÷ time_limit_s)).
 /// Up to 5 points, falling linearly to 0 at the time limit; nothing after the limit.
 enum SpeedBonus {
     static let max = 5
@@ -250,60 +310,7 @@ enum Countdown {
     }
 }
 
-// MARK: - Daily loop
-
-enum LoopStep: String, Hashable, Sendable, CaseIterable {
-    case brief, quiz, calls, results
-}
-
-enum LoopPlanner {
-    /// Questions of the round not answered yet, in order.
-    static func unanswered(_ quiz: QuizBlock?) -> [Question] {
-        guard let quiz else { return [] }
-        return quiz.questions.filter { quiz.state(of: $0.id) == nil }
-    }
-
-    /// Targets a call can still be made on (unlocked, open, not yet called).
-    static func openTargets(_ t: GameToday, now: Date) -> [PredictionTarget] {
-        guard let p = t.predictions else { return [] }
-        return p.targets.filter { !$0.isLocked && !$0.isClosed(now: now) && $0.mine == nil }
-    }
-
-    static func callMissionDone(_ t: GameToday) -> Bool {
-        t.missions.first { $0.id == "call" }?.done ?? false
-    }
-
-    /// The steps of today's loop: brief stories → challenge round → call of the week → results.
-    static func steps(for t: GameToday, now: Date) -> [LoopStep] {
-        var s: [LoopStep] = []
-        if let b = t.brief, !b.done, !b.cards.isEmpty { s.append(.brief) }
-        if !unanswered(t.quiz).isEmpty { s.append(.quiz) }
-        if !callMissionDone(t), (t.predictions?.chipsLeft ?? 0) > 0, !openTargets(t, now: now).isEmpty { s.append(.calls) }
-        s.append(.results)
-        return s
-    }
-
-    /// Nothing left to play today (the boss is separate).
-    static func allDone(_ t: GameToday, now: Date) -> Bool {
-        steps(for: t, now: now) == [.results]
-    }
-
-    static func isPlacement(_ t: GameToday) -> Bool {
-        t.quiz?.round == "placement" || t.profile.placementDone == false
-    }
-
-    /// Boss questions still to answer.
-    static func bossQuestions(_ t: GameToday) -> [Question] {
-        guard let b = t.boss, !b.done else { return [] }
-        return b.questions.filter { t.quiz?.state(of: $0.id) == nil }
-    }
-
-    /// Started today (something done, something left).
-    static func inProgress(_ t: GameToday, now: Date) -> Bool {
-        let started = (t.brief?.done ?? false) || !(t.quiz?.answered ?? [:]).isEmpty
-        return started && !allDone(t, now: now)
-    }
-}
+// MARK: - Results
 
 /// What the results screen shows for one run of the loop.
 struct LoopSummary: Equatable, Sendable {
@@ -315,7 +322,7 @@ struct LoopSummary: Equatable, Sendable {
     var briefXP = 0
     var callsMade = 0
     var levelUp: LevelUp?
-    var badges: [Badge] = []
+    var badges: [BadgeInfo] = []
     var ratingChanges: [String: Double] = [:]
 
     var xpGained: Int { max(0, xpAfter - xpBefore) }

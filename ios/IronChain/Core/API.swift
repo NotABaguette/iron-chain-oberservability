@@ -292,14 +292,6 @@ final class LiveClient: @unchecked Sendable {
         }
     }
 
-    /// POST with a JSON body, decoding the JSON answer. Never cached; 401 signs out (see send),
-    /// 404 / 409 / 422 throw APIError.http with the server's Persian «detail».
-    func post<T: Decodable, B: Encodable>(_ path: String, body: B, as type: T.Type = T.self) async throws -> T {
-        let data = try JSONEncoder().encode(body)
-        let out = try await send("POST", path: path, body: data)
-        return try API.decode(T.self, from: out)
-    }
-
     // MARK: session
 
     func login(username: String, password: String) async throws -> Me {

@@ -361,7 +361,7 @@ struct GameEngine {
                        bonusClaimed: rec.bonusClaimed, cards: cards, briefDone: rec.briefDone, roundKind: r.kind,
                        round: r.questions, answered: answered, boss: bossView, targets: targets, chipsLeft: chips,
                        chipsTotal: Self.chipsPerWeek, openCalls: open, recentResolved: Array(resolved.prefix(5)),
-                       staleSources: content.staleSources, dataAsOf: content.dataAsOf ?? [:],
+                       staleSources: content.staleSources, dataAsOf: content.asOf,
                        notifications: content.notifications, steps: steps)
     }
 

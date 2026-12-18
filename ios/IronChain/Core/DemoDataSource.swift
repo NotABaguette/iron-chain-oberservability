@@ -1,16 +1,16 @@
 import Foundation
 
-/// Demo mode: serves the web app's mock data (frontend/src/api/mock.ts, exported to
-/// Resources/DemoData/demo.json by ios/tools/gen-demo-data.mjs). Responses were generated for every
-/// combination of the global controls; ranges, product lists and filters are applied here the
-/// same way the mock does. The ratio matrix and pair are computed from the monthly rial prices
-/// with the mock's own formula (a ÷ b, 4 decimals).
+/// Demo mode: serves responses captured from the real backend on a copy of the data
+/// (ios/tools/capture-backend.py → Resources/DemoData/demo.json for the charts, game.json for the
+/// game, opportunities, quality and provenance). demo.json holds whole ranges for every global
+/// control; ranges, product lists and filters are applied here as the backend does. The ratio
+/// matrix and pair are computed from the monthly rial prices (a ÷ b, 4 decimals).
 final class DemoDataSource: DataSource {
     private let raw: [String: Any]
+    /// game.json: responses keyed by Endpoint.cacheKey, plus `_provenance`, `_player` and `_now`.
+    private let gameRaw: [String: Any]
     private var dataCache: [String: Data] = [:]
     private let lock = NSLock()
-    /// The playable demo game (DemoData/game.json); nil when the file is missing or unreadable.
-    let game: DemoGame?
     var isDemo: Bool { true }
 
     convenience init(bundle: Bundle = Bundle(for: DemoDataSource.self)) {
@@ -18,11 +18,34 @@ final class DemoDataSource: DataSource {
                   gameURL: bundle.url(forResource: "game", withExtension: "json"))
     }
 
-    init(demoURL: URL?, gameURL: URL?, clock: @escaping () -> Date = { Date() }) {
-        let data = demoURL.flatMap { try? Data(contentsOf: $0) } ?? Data("{}".utf8)
-        raw = ((try? JSONSerialization.jsonObject(with: data)) as? [String: Any]) ?? [:]
-        game = gameURL.flatMap { try? Data(contentsOf: $0) }.flatMap { try? DemoGame(data: $0, clock: clock) }
+    init(demoURL: URL?, gameURL: URL?) {
+        func load(_ u: URL?) -> [String: Any] {
+            let data = u.flatMap { try? Data(contentsOf: $0) } ?? Data("{}".utf8)
+            return ((try? JSONSerialization.jsonObject(with: data)) as? [String: Any]) ?? [:]
+        }
+        raw = load(demoURL)
+        gameRaw = load(gameURL)
     }
+
+    /// The moment the game data was captured; the demo clock starts there so the demo always
+    /// plays the captured week.
+    var demoNow: Date? { ISOTime.parse(gameRaw["_now"] as? String) }
+
+    /// A clock that starts at `demoNow` and runs from the moment it is made.
+    func makeClock(start: Date = Date()) -> () -> Date {
+        guard let anchor = demoNow else { return { Date() } }
+        return { anchor.addingTimeInterval(max(0, Date().timeIntervalSince(start))) }
+    }
+
+    /// A player mid-way through a week (level, streak, calls waiting for results), so every part
+    /// of the game has something to show. Demo progress lives in memory only.
+    var demoPlayer: GameState? {
+        guard let obj = gameRaw["_player"], JSONSerialization.isValidJSONObject(obj),
+              let d = try? JSONSerialization.data(withJSONObject: obj) else { return nil }
+        return try? JSONDecoder().decode(GameState.self, from: d)
+    }
+
+    var hasGame: Bool { gameRaw.keys.contains { $0.hasPrefix("/game/content") } }
 
     var keys: [String] { Array(raw.keys) }
 
@@ -204,58 +227,65 @@ final class DemoDataSource: DataSource {
     }
     func adminUsers() async throws -> Loaded<[AdminUser]> { try await wrap(decoded("admin_users")) }
 
-    // MARK: game & mobile (DemoGame over game.json)
+    // MARK: game & mobile (captured responses in game.json)
 
-    private func playable() throws -> DemoGame {
-        guard let game else { throw APIError.http(404, "داده نمونه بازی (game.json) در برنامه نیست.") }
-        return game
+    private func gameData(_ key: String) -> Data? {
+        guard let v = gameRaw[key], JSONSerialization.isValidJSONObject(v) else { return nil }
+        return try? JSONSerialization.data(withJSONObject: v)
     }
 
-    func gameToday(since: String?) async throws -> Loaded<GameToday> {
-        let g = try playable()
-        return await wrap(g.todaySnapshot(since: since))
+    private func gameObject(_ key: String) -> [String: Any]? { gameRaw[key] as? [String: Any] }
+
+    private func pause() async { try? await Task.sleep(nanoseconds: 150_000_000) }
+
+    func gameContent(day: String?, since: String?) async throws -> Data {
+        await pause()
+        let key = Endpoint.gameContent(day: day, since: nil).cacheKey
+        guard var obj = gameObject(key) else {
+            throw APIError.http(422, "محتوای بازی این روز در داده نمونه نیست.")
+        }
+        if let since = ISOTime.parse(since), let list = obj["notifications"] as? [[String: Any]] {
+            obj["notifications"] = list.filter { (ISOTime.parse($0["at"] as? String) ?? .distantPast) > since }
+        }
+        return try JSONSerialization.data(withJSONObject: obj)
     }
 
-    func gameBrief(day: String) async throws -> BriefResult {
-        let g = try playable()
-        let r = try g.brief(day: day)
-        return await wrap(r).value
-    }
-
-    func gameAnswer(questionID: String, choice: String, ms: Int) async throws -> AnswerResult {
-        let g = try playable()
-        let r = try g.answer(questionID: questionID, choice: choice, ms: ms)
-        return await wrap(r).value
-    }
-
-    func gamePredict(target: String, direction: String, stake: Int) async throws -> PredictResult {
-        let g = try playable()
-        let r = try g.predict(target: target, direction: direction, stake: stake)
-        return await wrap(r).value
-    }
-
-    func gameProfile() async throws -> Loaded<GameProfileResponse> {
-        let r = try playable().profile()
-        return await wrap(r)
-    }
-
-    func leaderboard(period: String) async throws -> Loaded<LeaderboardResponse> {
-        let r = try playable().leaderboard(period: period)
-        return await wrap(r)
+    func gameOutcomes(from: String?) async throws -> Data {
+        await pause()
+        if let d = gameData(Endpoint.gameOutcomes(from: from).cacheKey) { return d }
+        guard var obj = gameObject(Endpoint.gameOutcomes(from: nil).cacheKey) else {
+            throw APIError.http(404, "نتیجه‌ها در داده نمونه نیست.")
+        }
+        if let from, let targets = obj["targets"] as? [[String: Any]] {
+            obj["from"] = from
+            obj["targets"] = targets.map { t -> [String: Any] in
+                var t = t
+                t["values"] = ((t["values"] as? [[String: Any]]) ?? []).filter { ($0["period"] as? String ?? "") >= from }
+                return t
+            }
+        }
+        return try JSONSerialization.data(withJSONObject: obj)
     }
 
     func opportunities(family: String?, limit: Int) async throws -> Loaded<OpportunitiesResponse> {
-        let r = try playable().opportunities(family: family, limit: limit)
+        guard let d = gameData(Endpoint("/opportunities").cacheKey) else { throw APIError.http(404, "فرصتی در داده نمونه نیست.") }
+        var r = try API.decode(OpportunitiesResponse.self, from: d)
+        if let family, !family.isEmpty { r.items = r.items.filter { $0.family == family } }
+        r.items = Array(r.items.prefix(min(100, max(1, limit))))
         return await wrap(r)
     }
 
     func quality() async throws -> Loaded<QualityResponse> {
-        let r = try playable().quality()
-        return await wrap(r)
+        guard let d = gameData(Endpoint("/quality").cacheKey) else { throw APIError.http(404, "گزارش کیفیت داده در داده نمونه نیست.") }
+        return await wrap(try API.decode(QualityResponse.self, from: d))
     }
 
     func provenance(_ ref: ProvRef) async throws -> Loaded<Provenance> {
-        if let p = game?.provenance(ref) { return await wrap(p) }
+        if let map = gameRaw["_provenance"] as? [String: Any], let v = map[ref.queryString],
+           JSONSerialization.isValidJSONObject(v), let d = try? JSONSerialization.data(withJSONObject: v),
+           let p = try? API.decode(Provenance.self, from: d) {
+            return await wrap(p)
+        }
         return await wrap(try syntheticProvenance(ref))
     }
 
@@ -271,7 +301,7 @@ final class DemoDataSource: DataSource {
         }
         let ym = r["ym"] ?? r["day"].map { YM.of($0) }
         let period = ProvPeriod(ym: ym, from: nil, to: nil, day: r["day"])
-        let note = " (داده نمونه؛ شواهد معاملات در حالت نمونه نیست)"
+        let note = " (داده نمونه؛ شواهد این عدد در نمونه ذخیره نشده است)"
         switch r.kind {
         case "price":
             let src = r["source"] ?? "ime"
