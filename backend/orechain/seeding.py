@@ -47,11 +47,11 @@ def _date(value) -> date | None:
     return date.fromisoformat(str(value))
 
 
-def _joined(value) -> str | None:
+def _joined(value, sep: str = ",") -> str | None:
     if value is None:
         return None
     if isinstance(value, (list, tuple)):
-        return ",".join(str(v) for v in value) or None
+        return sep.join(str(v) for v in value) or None
     return str(value)
 
 
@@ -258,7 +258,7 @@ class _Loader:
                     "status": entry.get("status") or "active",
                     "launched": _date(entry.get("launched")),
                     "discontinued": _date(entry.get("discontinued")),
-                    "replaces": entry.get("replaces"), "aliases": _joined(entry.get("aliases")),
+                    "replaces": entry.get("replaces"), "aliases": _joined(entry.get("aliases"), "|"),
                     "allow_negative": bool(entry.get("allow_negative", False)),
                     "code_public": bool(entry.get("code_public", True)),
                     "verify": bool(entry.get("verify", False)),

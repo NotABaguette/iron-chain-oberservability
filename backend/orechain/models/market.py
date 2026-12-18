@@ -85,7 +85,7 @@ class MktInstrument(Base):
     launched: Mapped[date | None] = mapped_column(Date)
     discontinued: Mapped[date | None] = mapped_column(Date)
     replaces: Mapped[str | None] = mapped_column(String(64))
-    aliases: Mapped[str | None] = mapped_column(Text)  # comma separated
+    aliases: Mapped[str | None] = mapped_column(Text)  # separated by "|"
     allow_negative: Mapped[bool] = mapped_column(Boolean, default=False)
     code_public: Mapped[bool] = mapped_column(Boolean, default=True)
     verify: Mapped[bool] = mapped_column(Boolean, default=False)
