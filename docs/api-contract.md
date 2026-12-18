@@ -313,6 +313,16 @@ Target = {"target", "name_fa", "horizon": "week"|"day", "unit", "unlock_level", 
 ```
 `n` is the number of trades (week) or 1 (day); `final` is true once the period has ended (Tehran time). A period without data is absent.
 
+Server details (additions to the shapes above; clients may ignore them):
+
+- Additive fields: `Question.opportunity_id` (string|null: the opportunity item the question is about); outcomes `from` (the first day covered).
+- Question ids: `q…` pool (unique for the day), `p…` placement and `b…` boss (unique for the week). `concept` is `skill.template.subject` (e.g. `ratios.ratio_vs_mean.rebar`, `companies.sold_vs_ime.فخوز:billet`), or `skill.template` when the subject is the answer ("which product rose most?").
+- `pool`: up to 3 per skill and difficulty, spread over that difficulty's templates, each about a different subject. `placement`: difficulty 1, 2, 1, 2, 1 for prices, ratios, margins, companies, fx (the other difficulty where the first has no data), from the data as of the week's Saturday. `boss`: one difficulty-3 question per skill that has one, then more from the others, up to 5 (fewer when the data supports fewer); its `chart` is null.
+- The brief never has a `recap` card (the app makes its own from the player's results).
+- Notifications: `top_opportunity` id `opp-<opportunity id>`, `at` = the Tehran start of the day the item first reached 80, or the last collector run that finished that day if later. `data_warning` id `warn-<source>-<last date>` (`warn-<source>-none` when there is no data), `source` = `ime`, `fx` or `codal`, `at` = the start of the first day the source counted as stale (IME 7 days, dollar 4, Codal 70 days after its last month); `body_fa` says what is affected.
+- Outcomes: a week's `value` is the volume-weighted average of the product's IME benchmark trades from Saturday to Friday; a day's is the TGJU close. `final` once the period's last Tehran day is over (a week from the Saturday 00:00 Tehran after it). `from` in the future or more than a year back → 422.
+- Content is built on request and cached until a collector run starts or finishes, or an admin write; `generated_at` is when it was built.
+
 Rules the app applies (all on the phone):
 
 - **Daily loop** (Tehran day): the brief (20 XP), 3 questions, the call. Missions `brief`, `quiz3` (3 questions answered), `call` (at least one call made); all three: 30 XP bonus.
