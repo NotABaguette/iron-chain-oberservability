@@ -1,9 +1,10 @@
-"""global series
+"""global market series: mkt_series, mkt_instrument, mkt_spec_version, mkt_import, mkt_obs
 
 Revision ID: 0003
 Revises: 0002
-Create Date: 2026-12-18 22:07:14.489196
+Create Date: 2026-12-18 12:00:00.000000
 
+The catalog itself is seeded from seeds/global_series.yaml (``python -m orechain db seed``).
 """
 from typing import Sequence, Union
 
