@@ -281,22 +281,22 @@ LevelUp = {"level", "title_fa"}
 - Skill `area`: `prices`, `ratios`, `margins`, `companies`, `fx`. Ratings start at 1000 (the placement round moves them).
 - Card `kind`: `mood`, `mover`, `opportunity`, `fx`, `fact`, `warning`, `recap`.
 - Levels: 1 شاگرد بازار (0 XP), 2 کارآموز (100), 3 معامله‌گر (300), 4 تحلیل‌گر (600), 5 کارشناس زنجیره (1000), 6 استاد بازار (1500), then a level per 600 XP with the title of level 6.
-- Prediction targets: `billet_ime`, `rebar_ime` (horizon `week`: next week's average vs this week's average of IME benchmark trades; flat = within ±1%), `usd_free` (horizon `day`: the next TGJU close vs today's; flat = within ±0.3%); `hrc_ime` and `concentrate_ime` unlock at level 3. `period` is the target week (its Saturday) or day; a call can be changed until the period before it ends (`closes_at`). A period without data is `void` (stake returned). Chips: 6 per week across all calls.
+- Prediction targets: `billet_ime`, `rebar_ime` (horizon `week`: next week's average vs this week's average of IME benchmark trades; flat = within ±1%), `usd_free` (horizon `day`: the next TGJU close vs today's; flat = within ±0.3%); `hrc_ime` and `concentrate_ime` unlock at level 3. `period` is the target week (its Saturday) or day; `base_period` the week or day it is compared with. A call can be made or changed until `closes_at` (ISO time, UTC): the end of the base week or day, Tehran time. A period without data is `void` (stake returned). Chips: 6 per week across all calls.
 - XP: brief 20; correct answer 10 × difficulty + up to 5 speed bonus; making a call 5; a won call 10 × stake; all three missions done: bonus 30. XP never decreases. League points (weekly) = XP earned that week + 10 × stake per won call − 5 × stake per lost call.
 - Streak: a day counts when the brief is finished or at least one question is answered. Every 7th streak day earns a freeze (at most 2); one missed day uses a freeze instead of ending the streak.
 
 `GET /api/game/today?since=<ISO time>` →
 ```json
 {
-  "day": "1405/09/27", "week": "1405/09/22", "now": "2026-12-18T19:00:00Z",
+  "day": "1405/09/27", "week": "1405/09/21", "now": "2026-12-18T19:00:00Z",
   "profile": Profile, "missions": [Mission], "missions_bonus": {"xp": 30, "claimed": false},
   "brief": {"done": false, "xp": 20, "cards": [Card]},
   "quiz": {"round": "daily", "questions": [Question], "answered": {"<question id>": {"correct": true, "choice": "a", "correct_choice": "a"}}},
-  "boss": {"day": "1405/09/22", "done": false, "hp": 5, "questions": [Question]} or null,
+  "boss": {"day": "1405/09/21", "done": false, "hp": 5, "questions": [Question]} or null,
   "predictions": {"chips_left": 4, "chips_total": 6,
                   "targets": [{"target": "billet_ime", "name_fa": "شمش (بورس کالا)", "horizon": "week",
-                               "period": "1405/09/29", "closes_at": "1405/09/28 23:59", "unit": "rial_per_ton",
-                               "base_value": 650000000, "base_period": "1405/09/22",
+                               "period": "1405/09/28", "closes_at": "2026-12-18T20:29:59Z", "unit": "rial_per_ton",
+                               "base_value": 650000000, "base_period": "1405/09/21",
                                "spark": {"x": [], "data": [], "unit": "rial_per_ton"},
                                "mine": Prediction|null, "locked": false, "unlock_level": 1}],
                   "recent": [Prediction]},
@@ -335,4 +335,4 @@ LevelUp = {"level", "title_fa"}
 ```
 `baseline_hit_rate` is how often "flat" would have been right on the same resolved calls.
 
-`GET /api/game/leaderboard?period=week|all` → `{"period": "week", "week": "1405/09/22", "rows": [LeaderRow]}` with `LeaderRow = {"rank", "username", "points", "xp", "level", "streak", "me"}` (`points` = league points for `week`, XP for `all`).
+`GET /api/game/leaderboard?period=week|all` → `{"period": "week", "week": "1405/09/21", "rows": [LeaderRow]}` with `LeaderRow = {"rank", "username", "points", "xp", "level", "streak", "me"}` (`points` = league points for `week`, XP for `all`).
