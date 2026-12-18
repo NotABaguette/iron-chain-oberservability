@@ -63,8 +63,10 @@ Sources (source=, default ime)
 benchmark trades in rial (all contract types).
 - codal: companies' monthly activity reports on codal.ir; price = sales amount / tons sold, \
 tracked companies' domestic sales.
-- bazaar: free (open) market prices entered by editors. global: global benchmark prices \
-entered by editors. Prices entered including VAT are converted to ex-VAT.
+- bazaar: free (open) market prices entered by editors. global: global benchmark prices: \
+for a product with a chain series (get_global_series), its primary instrument's published \
+values converted to rial with the free dollar (derived); otherwise prices entered by \
+editors. Prices entered including VAT are converted to ex-VAT.
 
 Reference billet (ref=, default codal_domestic): codal_domestic, codal_export and \
 codal_blend are Khuzestan Steel's (Codal ticker فخوز) billet sales rate from its monthly \

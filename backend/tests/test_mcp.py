@@ -37,7 +37,7 @@ TOOL_NAMES = {"get_catalog", "get_overview", "get_price_series", "get_fx", "get_
               "get_ratios_to_billet", "get_ratio_matrix", "get_ratio_pair", "get_balance",
               "get_codal_billet", "get_codal_company", "list_codal_letters",
               "get_opportunities", "describe_database", "query_database"}
-TOOL_NAMES |= {"get_data_quality", "get_provenance"}
+TOOL_NAMES |= {"get_data_quality", "get_provenance", "get_global_series"}
 
 
 def rpc(method: str, params: dict | None = None, id_: int | str = 1) -> dict:
