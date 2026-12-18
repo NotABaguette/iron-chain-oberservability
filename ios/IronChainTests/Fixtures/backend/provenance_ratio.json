@@ -1,29 +1,29 @@
 {
  "kind": "ratio",
- "title_fa": "نسبت میلگرد به شمش فخوز، آبان ۱۴۰۵",
- "value": 0.946,
+ "title_fa": "نسبت قیمت میلگرد (بورس کالا) به نرخ شمش فولاد خوزستان (کدال، داخلی)، آبان 1405",
+ "value": 1.307085,
  "unit": "ratio",
- "method_fa": "قیمت میلگرد در بورس کالا ÷ نرخ فروش داخلی شمش فولاد خوزستان در کدال، هر دو برای آبان",
+ "method_fa": "نسبت = قیمت میلگرد ÷ نرخ شمش فولاد خوزستان (کدال، داخلی)، هر دو ریال بر تن در همان ماه (کسر ساده؛ 0.22 یعنی 22٪).",
  "source": {
   "code": "ime",
   "name_fa": "بورس کالا",
-  "url": null
+  "url": "https://www.ime.co.ir/"
  },
  "period": {
   "ym": "1405/08",
-  "from": null,
-  "to": null,
+  "from": "1405/08/01",
+  "to": "1405/08/30",
   "day": null
  },
- "updated_at": "2026-12-06T03:30:00Z",
+ "updated_at": "2026-12-06T17:19:14Z",
  "evidence": {
   "type": "computed",
   "rows": []
  },
  "components": [
   {
-   "label_fa": "قیمت میلگرد",
-   "value": 777074361,
+   "label_fa": "قیمت میلگرد (بورس کالا)",
+   "value": 1073643090.0,
    "unit": "rial_per_ton",
    "ref": {
     "kind": "price",
@@ -33,8 +33,8 @@
    }
   },
   {
-   "label_fa": "نرخ شمش فخوز (داخلی)",
-   "value": 821402507,
+   "label_fa": "نرخ شمش فولاد خوزستان (کدال، داخلی)",
+   "value": 821402507.0,
    "unit": "rial_per_ton",
    "ref": {
     "kind": "codal",
@@ -44,5 +44,12 @@
    }
   }
  ],
- "links": []
+ "links": [],
+ "ref": {
+  "kind": "ratio",
+  "product": "rebar",
+  "source": "ime",
+  "ym": "1405/08",
+  "ref": "codal_domestic"
+ }
 }

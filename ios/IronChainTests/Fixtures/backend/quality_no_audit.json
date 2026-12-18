@@ -1,26 +1,65 @@
 {
- "generated_at": "2026-12-06T04:30:00Z",
+ "generated_at": "2026-12-18T21:57:27Z",
  "overall": "degraded",
+ "today": "1405/09/28",
  "sources": [
   {
    "source": "ime",
    "name_fa": "بورس کالا",
-   "status": "ok",
-   "last_date": "1405/09/14",
+   "status": "warn",
+   "last_date": "1405/09/15",
    "last_run": {
-    "at": "2026-12-06T03:30:00Z",
+    "at": "2026-12-06T17:10:14Z",
     "status": "ok",
-    "rows": 120
+    "rows": 60,
+    "collector": "ime",
+    "window": "1-97:1405/08/01-1405/08/30"
    },
-   "summary_fa": "معاملات تا ۱۴ آذر خوانده شده؛ ۴۰ بازه دوباره خوانده شد و اختلافی نبود.",
+   "last_success": {
+    "at": "2026-12-06T17:10:14Z",
+    "status": "ok",
+    "rows": 60,
+    "collector": "ime",
+    "window": "1-97:1405/08/01-1405/08/30"
+   },
+   "summary_fa": "آخرین داده 1405/09/15؛ 3 هشدار.",
    "issues": [
     {
-     "level": "info",
-     "code": "thin",
-     "message_fa": "لوله و پروفیل در ۲۴ ماه اخیر معامله شاخص نداشته است.",
+     "level": "warn",
+     "code": "stale",
+     "message_fa": "آخرین داده بورس کالا 1405/09/15 است، 13 روز پیش (آستانه 7 روز).",
      "detail": {
-      "product": "pipe",
-      "months": 24
+      "kind": "data",
+      "last_date": "1405/09/15",
+      "age_days": 13,
+      "threshold_days": 7
+     }
+    },
+    {
+     "level": "warn",
+     "code": "stale",
+     "message_fa": "گردآورنده از 1405/09/15 (292 ساعت پیش) اجرای موفقی نداشته است (آستانه 50 ساعت)؛ زمان‌بند را بررسی کنید.",
+     "detail": {
+      "kind": "collector",
+      "last_success": "2026-12-06T17:10:14Z",
+      "hours": 292.8,
+      "threshold_hours": 50
+     }
+    },
+    {
+     "level": "warn",
+     "code": "gap",
+     "message_fa": "در 12 ماه اخیر ماه بی‌داده هست: آهن اسفنجی فشرده (HBI) (2)، ورق سرد (1).",
+     "detail": {
+      "months": {
+       "hbi": [
+        "1404/12",
+        "1404/11"
+       ],
+       "crc": [
+        "1405/01"
+       ]
+      }
      }
     },
     {
@@ -29,87 +68,157 @@
      "message_fa": "کد تازه",
      "detail": null
     }
-   ]
+   ],
+   "threshold_days": 7
   },
   {
    "source": "codal",
    "name_fa": "کدال",
    "status": "warn",
-   "last_date": "1405/09/04",
+   "last_date": "1405/08/30",
    "last_run": {
-    "at": "2026-12-06T02:00:00Z",
+    "at": "2026-12-06T17:19:16Z",
     "status": "ok",
-    "rows": 9
+    "rows": 13,
+    "collector": "codal_parse",
+    "window": "فخوز"
    },
-   "summary_fa": "گزارش آبان ۸ شرکت خوانده شد؛ نامه فخوز اصلاحیه دارد و یک نامه ذوب به تعویق افتاد.",
+   "last_success": {
+    "at": "2026-12-06T17:19:16Z",
+    "status": "ok",
+    "rows": 13,
+    "collector": "codal_parse",
+    "window": "فخوز"
+   },
+   "summary_fa": "آخرین داده 1405/08/30؛ 3 هشدار.",
    "issues": [
     {
      "level": "warn",
-     "code": "rate_mismatch",
-     "message_fa": "نرخ فروش شمش فخوز در اصلاحیه ۰٫۴٪ با نامه اول فرق دارد.",
+     "code": "run_failed",
+     "message_fa": "آخرین «گرفتن گزارش‌ها» کدال (1405/09/15) منبع درخواست را نپذیرفت یا کپچا نشان داد؛ گردآورنده متوقف شد و دوباره تلاش نمی‌کند تا مالک بررسی کند.",
      "detail": {
-      "ticker": "فخوز",
-      "tracing_no": 1643680
+      "collector": "codal_report",
+      "window": "فخوز",
+      "at": "2026-12-06T17:19:15Z",
+      "error": "blocked: captcha page at https://www.codal.ir/Reports/Decision.aspx?LetterSerial=4TvQQQaQQQpoFPOuOOObOOOd2ESz8ZT1Fg%3d%3d&rt=0&let=58&ct=0&ft=-1"
      }
     },
     {
-     "level": "info",
-     "code": "format",
-     "message_fa": "نامه ۱۴۰۵/۰۸ ذوب قالب قدیمی دارد و دستی بررسی می‌شود.",
+     "level": "warn",
+     "code": "stale",
+     "message_fa": "گردآورنده از 1405/09/15 (292 ساعت پیش) اجرای موفقی نداشته است (آستانه 26 ساعت)؛ زمان‌بند را بررسی کنید.",
      "detail": {
-      "ticker": "ذوب"
+      "kind": "collector",
+      "last_success": "2026-12-06T17:19:16Z",
+      "hours": 292.6,
+      "threshold_hours": 26
+     }
+    },
+    {
+     "level": "warn",
+     "code": "gap",
+     "message_fa": "8 شرکت هنوز هیچ ماه گزارش‌شده‌ای ندارد: فولاد، ذوب، هرمز، کاوه، فخاس، کگل، کچاد، کنور.",
+     "detail": {
+      "tickers": [
+       "فولاد",
+       "ذوب",
+       "هرمز",
+       "کاوه",
+       "فخاس",
+       "کگل",
+       "کچاد",
+       "کنور"
+      ]
      }
     }
-   ]
+   ],
+   "threshold_days": 70
   },
   {
    "source": "fx",
-   "name_fa": "دلار",
-   "status": "ok",
-   "last_date": "1405/09/15",
+   "name_fa": "دلار آزاد",
+   "status": "fail",
+   "last_date": "1405/09/14",
    "last_run": {
-    "at": "2026-12-06T04:00:00Z",
+    "at": "2026-12-06T17:38:08Z",
     "status": "ok",
-    "rows": 1
+    "rows": 60,
+    "collector": "fx_tgju",
+    "window": "nima:recent"
    },
-   "summary_fa": "نرخ آزاد و نیما تا امروز ثبت شده است.",
-   "issues": []
+   "last_success": {
+    "at": "2026-12-06T17:38:08Z",
+    "status": "ok",
+    "rows": 60,
+    "collector": "fx_tgju",
+    "window": "nima:recent"
+   },
+   "summary_fa": "آخرین داده 1405/09/14؛ 1 خطا و 2 هشدار.",
+   "issues": [
+    {
+     "level": "fail",
+     "code": "stale",
+     "message_fa": "آخرین داده دلار آزاد 1405/09/14 است، 14 روز پیش (آستانه 4 روز).",
+     "detail": {
+      "kind": "data",
+      "last_date": "1405/09/14",
+      "age_days": 14,
+      "threshold_days": 4
+     }
+    },
+    {
+     "level": "warn",
+     "code": "stale",
+     "message_fa": "گردآورنده از 1405/09/15 (292 ساعت پیش) اجرای موفقی نداشته است (آستانه 26 ساعت)؛ زمان‌بند را بررسی کنید.",
+     "detail": {
+      "kind": "collector",
+      "last_success": "2026-12-06T17:38:08Z",
+      "hours": 292.3,
+      "threshold_hours": 26
+     }
+    },
+    {
+     "level": "warn",
+     "code": "gap",
+     "message_fa": "در 12 ماه اخیر ماه کم‌داده هست: دلار آزاد (1)، دلار نیما (4).",
+     "detail": {
+      "months": {
+       "free": [
+        "1405/09"
+       ],
+       "nima": [
+        "1405/09",
+        "1405/01",
+        "1404/12",
+        "1404/10"
+       ]
+      }
+     }
+    }
+   ],
+   "threshold_days": 4
   },
   {
    "source": "bazaar",
    "name_fa": "بازار آزاد",
-   "status": "warn",
-   "last_date": "1405/08/20",
+   "status": "empty",
+   "last_date": null,
    "last_run": null,
-   "summary_fa": "قیمت‌های بازار آزاد دستی وارد می‌شوند و ۲۵ روز است ثبت نشده‌اند.",
-   "issues": [
-    {
-     "level": "warn",
-     "code": "stale",
-     "message_fa": "آخرین قیمت بازار آزاد ۲۰ آبان است.",
-     "detail": {
-      "days": 25
-     }
-    }
-   ]
+   "last_success": null,
+   "summary_fa": "هنوز داده‌ای ثبت نشده است.",
+   "issues": [],
+   "threshold_days": 7
   },
   {
    "source": "global",
-   "name_fa": "جهانی",
-   "status": "warn",
-   "last_date": "1405/07/30",
+   "name_fa": "قیمت جهانی",
+   "status": "empty",
+   "last_date": null,
    "last_run": null,
-   "summary_fa": "قیمت‌های جهانی دستی وارد می‌شوند و از مهر ثبت نشده‌اند.",
-   "issues": [
-    {
-     "level": "warn",
-     "code": "stale",
-     "message_fa": "آخرین قیمت جهانی ۳۰ مهر است.",
-     "detail": {
-      "days": 45
-     }
-    }
-   ]
+   "last_success": null,
+   "summary_fa": "هنوز داده‌ای ثبت نشده است.",
+   "issues": [],
+   "threshold_days": 40
   },
   {
    "source": "national",
@@ -117,86 +226,464 @@
    "status": "empty",
    "last_date": null,
    "last_run": null,
-   "summary_fa": "هنوز آمار ملی تأییدشده‌ای ثبت نشده است.",
-   "issues": []
+   "last_success": null,
+   "summary_fa": "هنوز داده‌ای ثبت نشده است.",
+   "issues": [],
+   "threshold_days": 100
   }
  ],
  "completeness": [
   {
    "source": "ime",
-   "key": "billet",
-   "name_fa": "شمش",
-   "first": "1400/09",
+   "key": "ore",
+   "name_fa": "سنگ آهن دانه‌بندی (کلوخه)",
+   "first": "1396/06",
    "last": "1405/09",
-   "expected": 61,
-   "present": 61,
-   "pct": 100.0,
-   "missing": []
+   "expected": 112,
+   "present": 65,
+   "pct": 58.0,
+   "missing": [
+    "1403/06",
+    "1402/02",
+    "1401/12",
+    "1401/09",
+    "1401/08",
+    "1401/07",
+    "1401/02",
+    "1401/01",
+    "1400/08",
+    "1399/10",
+    "1399/09",
+    "1399/08",
+    "1399/07",
+    "1399/06",
+    "1399/05",
+    "1399/04",
+    "1399/03",
+    "1399/02",
+    "1399/01",
+    "1398/12",
+    "1398/11",
+    "1398/10",
+    "1398/09",
+    "1398/08"
+   ],
+   "missing_count": 47,
+   "unit": "month",
+   "active": true
+  },
+  {
+   "source": "ime",
+   "key": "concentrate",
+   "name_fa": "کنسانتره سنگ آهن",
+   "first": "1397/11",
+   "last": "1405/09",
+   "expected": 95,
+   "present": 76,
+   "pct": 80.0,
+   "missing": [
+    "1400/06",
+    "1400/01",
+    "1399/11",
+    "1399/09",
+    "1399/08",
+    "1399/06",
+    "1399/05",
+    "1399/04",
+    "1399/03",
+    "1399/02",
+    "1399/01",
+    "1398/12",
+    "1398/11",
+    "1398/10",
+    "1398/07",
+    "1398/06",
+    "1398/05",
+    "1398/01",
+    "1397/12"
+   ],
+   "missing_count": 19,
+   "unit": "month",
+   "active": true
+  },
+  {
+   "source": "ime",
+   "key": "pellet",
+   "name_fa": "گندله",
+   "first": "1397/04",
+   "last": "1405/09",
+   "expected": 102,
+   "present": 71,
+   "pct": 69.6,
+   "missing": [
+    "1400/06",
+    "1400/01",
+    "1399/12",
+    "1399/11",
+    "1399/10",
+    "1399/09",
+    "1399/08",
+    "1399/07",
+    "1399/06",
+    "1399/05",
+    "1399/04",
+    "1399/03",
+    "1399/02",
+    "1399/01",
+    "1398/12",
+    "1398/11",
+    "1398/10",
+    "1398/09",
+    "1398/08",
+    "1398/07",
+    "1398/06",
+    "1398/05",
+    "1398/04",
+    "1398/03"
+   ],
+   "missing_count": 31,
+   "unit": "month",
+   "active": true
+  },
+  {
+   "source": "ime",
+   "key": "dri",
+   "name_fa": "آهن اسفنجی",
+   "first": "1396/08",
+   "last": "1405/09",
+   "expected": 110,
+   "present": 80,
+   "pct": 72.7,
+   "missing": [
+    "1400/01",
+    "1399/12",
+    "1399/11",
+    "1399/10",
+    "1399/09",
+    "1399/08",
+    "1399/07",
+    "1399/06",
+    "1399/05",
+    "1399/04",
+    "1399/03",
+    "1399/02",
+    "1399/01",
+    "1398/12",
+    "1398/11",
+    "1398/10",
+    "1398/09",
+    "1398/08",
+    "1398/07",
+    "1398/06",
+    "1398/05",
+    "1398/04",
+    "1398/03",
+    "1398/02"
+   ],
+   "missing_count": 30,
+   "unit": "month",
+   "active": true
+  },
+  {
+   "source": "ime",
+   "key": "hbi",
+   "name_fa": "آهن اسفنجی فشرده (HBI)",
+   "first": "1403/01",
+   "last": "1405/09",
+   "expected": 33,
+   "present": 30,
+   "pct": 90.9,
+   "missing": [
+    "1404/12",
+    "1404/11",
+    "1403/03"
+   ],
+   "missing_count": 3,
+   "unit": "month",
+   "active": true
+  },
+  {
+   "source": "ime",
+   "key": "scrap",
+   "name_fa": "قراضه آهن",
+   "first": "1387/06",
+   "last": "1393/04",
+   "expected": 71,
+   "present": 30,
+   "pct": 42.3,
+   "missing": [
+    "1393/03",
+    "1393/01",
+    "1392/10",
+    "1392/08",
+    "1392/07",
+    "1392/05",
+    "1392/04",
+    "1392/02",
+    "1392/01",
+    "1391/12",
+    "1391/11",
+    "1391/08",
+    "1391/06",
+    "1391/05",
+    "1391/04",
+    "1391/03",
+    "1391/02",
+    "1391/01",
+    "1390/12",
+    "1390/11",
+    "1390/10",
+    "1390/09",
+    "1390/07",
+    "1390/05"
+   ],
+   "missing_count": 41,
+   "unit": "month",
+   "active": false
+  },
+  {
+   "source": "ime",
+   "key": "billet",
+   "name_fa": "شمش (بیلت/بلوم)",
+   "first": "1390/09",
+   "last": "1405/09",
+   "expected": 181,
+   "present": 178,
+   "pct": 98.3,
+   "missing": [
+    "1396/07",
+    "1396/01",
+    "1395/10"
+   ],
+   "missing_count": 3,
+   "unit": "month",
+   "active": true
+  },
+  {
+   "source": "ime",
+   "key": "slab",
+   "name_fa": "اسلب",
+   "first": "1390/10",
+   "last": "1405/09",
+   "expected": 180,
+   "present": 156,
+   "pct": 86.7,
+   "missing": [
+    "1399/04",
+    "1399/03",
+    "1399/02",
+    "1399/01",
+    "1398/12",
+    "1398/11",
+    "1398/10",
+    "1398/09",
+    "1398/08",
+    "1398/07",
+    "1398/06",
+    "1398/05",
+    "1398/04",
+    "1398/03",
+    "1398/02",
+    "1398/01",
+    "1397/12",
+    "1397/11",
+    "1397/10",
+    "1397/09",
+    "1397/08",
+    "1397/07",
+    "1395/01",
+    "1394/08"
+   ],
+   "missing_count": 24,
+   "unit": "month",
+   "active": true
   },
   {
    "source": "ime",
    "key": "rebar",
    "name_fa": "میلگرد",
-   "first": "1400/09",
+   "first": "1387/06",
    "last": "1405/09",
-   "expected": 61,
-   "present": 61,
-   "pct": 100.0,
-   "missing": []
+   "expected": 220,
+   "present": 211,
+   "pct": 95.9,
+   "missing": [
+    "1397/05",
+    "1396/08",
+    "1396/07",
+    "1396/06",
+    "1396/03",
+    "1396/01",
+    "1395/10",
+    "1394/01",
+    "1389/01"
+   ],
+   "missing_count": 9,
+   "unit": "month",
+   "active": true
+  },
+  {
+   "source": "ime",
+   "key": "beam",
+   "name_fa": "تیرآهن",
+   "first": "1387/06",
+   "last": "1405/09",
+   "expected": 220,
+   "present": 187,
+   "pct": 85.0,
+   "missing": [
+    "1398/02",
+    "1398/01",
+    "1397/01",
+    "1396/09",
+    "1396/07",
+    "1396/03",
+    "1395/11",
+    "1395/10",
+    "1395/08",
+    "1395/07",
+    "1395/06",
+    "1395/05",
+    "1395/04",
+    "1395/03",
+    "1394/08",
+    "1394/05",
+    "1394/04",
+    "1392/09",
+    "1392/08",
+    "1392/07",
+    "1391/11",
+    "1391/08",
+    "1391/07",
+    "1391/06"
+   ],
+   "missing_count": 33,
+   "unit": "month",
+   "active": true
+  },
+  {
+   "source": "ime",
+   "key": "sections",
+   "name_fa": "نبشی و ناودانی",
+   "first": "1388/01",
+   "last": "1405/09",
+   "expected": 213,
+   "present": 83,
+   "pct": 39.0,
+   "missing": [
+    "1400/05",
+    "1400/04",
+    "1400/01",
+    "1399/12",
+    "1399/10",
+    "1399/05",
+    "1398/12",
+    "1398/11",
+    "1398/10",
+    "1398/09",
+    "1398/08",
+    "1398/07",
+    "1398/06",
+    "1398/05",
+    "1398/04",
+    "1398/03",
+    "1398/02",
+    "1398/01",
+    "1397/12",
+    "1397/11",
+    "1397/10",
+    "1397/07",
+    "1397/06",
+    "1397/05"
+   ],
+   "missing_count": 130,
+   "unit": "month",
+   "active": true
   },
   {
    "source": "ime",
    "key": "wire_rod",
-   "name_fa": "کلاف (مفتول)",
-   "first": "1400/09",
+   "name_fa": "مفتول (کلاف)",
+   "first": "1388/02",
    "last": "1405/09",
-   "expected": 61,
-   "present": 56,
-   "pct": 91.8,
+   "expected": 212,
+   "present": 71,
+   "pct": 33.5,
    "missing": [
-    "1405/01",
-    "1404/05",
-    "1403/12",
-    "1403/03",
-    "1402/09"
-   ]
+    "1400/07",
+    "1400/06",
+    "1400/05",
+    "1400/04",
+    "1400/02",
+    "1400/01",
+    "1399/11",
+    "1399/10",
+    "1399/09",
+    "1399/08",
+    "1399/07",
+    "1399/03",
+    "1399/02",
+    "1398/11",
+    "1398/10",
+    "1398/09",
+    "1398/08",
+    "1398/07",
+    "1398/06",
+    "1398/05",
+    "1398/04",
+    "1398/03",
+    "1398/02",
+    "1398/01"
+   ],
+   "missing_count": 141,
+   "unit": "month",
+   "active": true
   },
   {
    "source": "ime",
-   "key": "concentrate",
-   "name_fa": "کنسانتره",
-   "first": "1400/09",
+   "key": "hrc",
+   "name_fa": "ورق گرم",
+   "first": "1387/06",
    "last": "1405/09",
-   "expected": 61,
-   "present": 60,
-   "pct": 98.4,
-   "missing": [
-    "1402/04"
-   ]
+   "expected": 220,
+   "present": 220,
+   "pct": 100.0,
+   "missing": [],
+   "missing_count": 0,
+   "unit": "month",
+   "active": true
   },
   {
    "source": "ime",
-   "key": "pipe",
-   "name_fa": "لوله و پروفیل",
-   "first": "1400/09",
+   "key": "crc",
+   "name_fa": "ورق سرد",
+   "first": "1387/06",
    "last": "1405/09",
-   "expected": 61,
-   "present": 12,
-   "pct": 19.7,
+   "expected": 220,
+   "present": 219,
+   "pct": 99.5,
    "missing": [
-    "1405/09",
-    "1405/08",
-    "1405/07",
-    "1405/06",
-    "1405/05",
-    "1405/04",
-    "1405/03",
-    "1405/02",
-    "1405/01",
-    "1404/12",
-    "1404/11",
-    "1404/10"
-   ]
+    "1405/01"
+   ],
+   "missing_count": 1,
+   "unit": "month",
+   "active": true
+  },
+  {
+   "source": "ime",
+   "key": "galvanized",
+   "name_fa": "ورق گالوانیزه (پوشش‌دار)",
+   "first": "1387/06",
+   "last": "1405/09",
+   "expected": 220,
+   "present": 219,
+   "pct": 99.5,
+   "missing": [
+    "1392/01"
+   ],
+   "missing_count": 1,
+   "unit": "month",
+   "active": true
   },
   {
    "source": "codal",
@@ -205,43 +692,253 @@
    "first": "1397/03",
    "last": "1405/08",
    "expected": 102,
-   "present": 98,
-   "pct": 96.1,
+   "present": 80,
+   "pct": 78.4,
    "missing": [
-    "1399/01",
-    "1398/12",
-    "1398/06",
-    "1397/09"
-   ]
+    "1404/05",
+    "1404/04",
+    "1404/03",
+    "1404/02",
+    "1404/01",
+    "1403/12",
+    "1403/11",
+    "1403/10",
+    "1403/09",
+    "1403/08",
+    "1403/07",
+    "1403/06",
+    "1402/03",
+    "1402/01",
+    "1401/12",
+    "1401/11",
+    "1401/10",
+    "1401/09",
+    "1400/11",
+    "1400/10",
+    "1400/09",
+    "1400/08"
+   ],
+   "missing_count": 22,
+   "unit": "month",
+   "active": true
   },
   {
    "source": "fx",
    "key": "free",
    "name_fa": "دلار آزاد",
-   "first": "1400/09",
+   "first": "1390/09",
    "last": "1405/09",
-   "expected": 61,
-   "present": 61,
-   "pct": 100.0,
-   "missing": []
-  },
-  {
-   "source": "bazaar",
-   "key": "rebar",
-   "name_fa": "میلگرد (بازار آزاد)",
-   "first": "1403/01",
-   "last": "1405/08",
-   "expected": 32,
-   "present": 25,
-   "pct": 78.1,
+   "expected": 4334,
+   "present": 3888,
+   "pct": 89.7,
    "missing": [
     "1405/09",
-    "1404/11",
-    "1404/06",
-    "1404/02",
-    "1403/09",
+    "1404/03"
+   ],
+   "missing_count": 2,
+   "unit": "day",
+   "active": true,
+   "weekdays": [
+    5,
+    6,
+    0,
+    1,
+    2,
+    3
+   ],
+   "months": [
+    {
+     "ym": "1405/09",
+     "expected": 23,
+     "present": 12,
+     "days": 12
+    },
+    {
+     "ym": "1405/08",
+     "expected": 25,
+     "present": 25,
+     "days": 25
+    },
+    {
+     "ym": "1405/07",
+     "expected": 26,
+     "present": 26,
+     "days": 26
+    },
+    {
+     "ym": "1405/06",
+     "expected": 27,
+     "present": 26,
+     "days": 26
+    },
+    {
+     "ym": "1405/05",
+     "expected": 26,
+     "present": 23,
+     "days": 23
+    },
+    {
+     "ym": "1405/04",
+     "expected": 27,
+     "present": 24,
+     "days": 24
+    },
+    {
+     "ym": "1405/03",
+     "expected": 26,
+     "present": 24,
+     "days": 24
+    },
+    {
+     "ym": "1405/02",
+     "expected": 27,
+     "present": 27,
+     "days": 27
+    },
+    {
+     "ym": "1405/01",
+     "expected": 27,
+     "present": 24,
+     "days": 24
+    },
+    {
+     "ym": "1404/12",
+     "expected": 24,
+     "present": 24,
+     "days": 24
+    },
+    {
+     "ym": "1404/11",
+     "expected": 26,
+     "present": 24,
+     "days": 24
+    },
+    {
+     "ym": "1404/10",
+     "expected": 26,
+     "present": 25,
+     "days": 25
+    }
+   ]
+  },
+  {
+   "source": "fx",
+   "key": "nima",
+   "name_fa": "دلار نیما",
+   "first": "1397/08",
+   "last": "1405/09",
+   "expected": 2532,
+   "present": 1882,
+   "pct": 74.3,
+   "missing": [
+    "1405/09",
+    "1405/01",
+    "1404/12",
+    "1404/10",
+    "1404/03",
+    "1404/01",
     "1403/05",
-    "1403/02"
+    "1403/04",
+    "1403/03",
+    "1403/02",
+    "1403/01",
+    "1402/12",
+    "1402/11",
+    "1402/06",
+    "1402/05",
+    "1402/04",
+    "1402/02",
+    "1402/01",
+    "1401/12",
+    "1401/11",
+    "1401/10",
+    "1399/01",
+    "1398/01"
+   ],
+   "missing_count": 23,
+   "unit": "day",
+   "active": true,
+   "weekdays": [
+    5,
+    6,
+    0,
+    1,
+    2,
+    3
+   ],
+   "months": [
+    {
+     "ym": "1405/09",
+     "expected": 23,
+     "present": 8,
+     "days": 8
+    },
+    {
+     "ym": "1405/08",
+     "expected": 25,
+     "present": 25,
+     "days": 25
+    },
+    {
+     "ym": "1405/07",
+     "expected": 26,
+     "present": 24,
+     "days": 24
+    },
+    {
+     "ym": "1405/06",
+     "expected": 27,
+     "present": 26,
+     "days": 26
+    },
+    {
+     "ym": "1405/05",
+     "expected": 26,
+     "present": 23,
+     "days": 23
+    },
+    {
+     "ym": "1405/04",
+     "expected": 27,
+     "present": 22,
+     "days": 22
+    },
+    {
+     "ym": "1405/03",
+     "expected": 26,
+     "present": 24,
+     "days": 24
+    },
+    {
+     "ym": "1405/02",
+     "expected": 27,
+     "present": 26,
+     "days": 26
+    },
+    {
+     "ym": "1405/01",
+     "expected": 27,
+     "present": 4,
+     "days": 4
+    },
+    {
+     "ym": "1404/12",
+     "expected": 24,
+     "present": 8,
+     "days": 9
+    },
+    {
+     "ym": "1404/11",
+     "expected": 26,
+     "present": 19,
+     "days": 19
+    },
+    {
+     "ym": "1404/10",
+     "expected": 26,
+     "present": 13,
+     "days": 13
+    }
    ]
   }
  ],
@@ -251,72 +948,153 @@
    "name_fa": "فولاد خوزستان",
    "first": "1397/03",
    "expected": 102,
-   "resolved": 98,
-   "queued": 4,
-   "failed": 0,
-   "needs_review": 1,
-   "identity": "confirmed",
-   "codal_name": "فولاد خوزستان"
-  },
-  {
-   "ticker": "فولاد",
-   "name_fa": "فولاد مبارکه اصفهان",
-   "first": "1397/01",
-   "expected": 104,
    "resolved": 80,
-   "queued": 24,
+   "queued": 32,
    "failed": 0,
    "needs_review": 0,
    "identity": "confirmed",
-   "codal_name": "فولاد مبارکه اصفهان"
+   "codal_name": "فولاد خوزستان",
+   "tracked": true,
+   "letters": 160,
+   "deferred": 26,
+   "last": "1405/08",
+   "first_basis": "resolved"
+  },
+  {
+   "ticker": "فولاد",
+   "name_fa": "فولاد مبارکه",
+   "first": null,
+   "expected": 102,
+   "resolved": 0,
+   "queued": 0,
+   "failed": 0,
+   "needs_review": 0,
+   "identity": "unknown",
+   "codal_name": null,
+   "tracked": true,
+   "letters": 0,
+   "deferred": 0,
+   "last": null,
+   "first_basis": "assumed"
   },
   {
    "ticker": "ذوب",
    "name_fa": "ذوب آهن اصفهان",
-   "first": "1397/01",
-   "expected": 104,
-   "resolved": 61,
-   "queued": 38,
-   "failed": 3,
-   "needs_review": 2,
-   "identity": "confirmed",
-   "codal_name": "ذوب آهن اصفهان"
-  },
-  {
-   "ticker": "کگل",
-   "name_fa": "معدنی و صنعتی گل‌گهر",
-   "first": "1398/01",
-   "expected": 92,
-   "resolved": 40,
-   "queued": 52,
-   "failed": 0,
-   "needs_review": 0,
-   "identity": "confirmed",
-   "codal_name": "معدنی و صنعتی گل گهر"
-  },
-  {
-   "ticker": "کنور",
-   "name_fa": "کنور (نمونه)",
-   "first": "1400/01",
-   "expected": 68,
+   "first": null,
+   "expected": 102,
    "resolved": 0,
-   "queued": 68,
+   "queued": 0,
    "failed": 0,
    "needs_review": 0,
    "identity": "unknown",
-   "codal_name": null
+   "codal_name": null,
+   "tracked": true,
+   "letters": 0,
+   "deferred": 0,
+   "last": null,
+   "first_basis": "assumed"
+  },
+  {
+   "ticker": "هرمز",
+   "name_fa": "فولاد هرمزگان",
+   "first": null,
+   "expected": 102,
+   "resolved": 0,
+   "queued": 0,
+   "failed": 0,
+   "needs_review": 0,
+   "identity": "unknown",
+   "codal_name": null,
+   "tracked": true,
+   "letters": 0,
+   "deferred": 0,
+   "last": null,
+   "first_basis": "assumed"
+  },
+  {
+   "ticker": "کاوه",
+   "name_fa": "فولاد کاوه جنوب کیش",
+   "first": null,
+   "expected": 102,
+   "resolved": 0,
+   "queued": 0,
+   "failed": 0,
+   "needs_review": 0,
+   "identity": "unknown",
+   "codal_name": null,
+   "tracked": true,
+   "letters": 0,
+   "deferred": 0,
+   "last": null,
+   "first_basis": "assumed"
   },
   {
    "ticker": "فخاس",
    "name_fa": "فولاد خراسان",
-   "first": "1399/01",
-   "expected": 80,
-   "resolved": 22,
-   "queued": 50,
-   "failed": 8,
+   "first": null,
+   "expected": 102,
+   "resolved": 0,
+   "queued": 0,
+   "failed": 0,
    "needs_review": 0,
-   "identity": "mismatch",
-   "codal_name": "فولاد خراسان (سهامی عام)"
+   "identity": "unknown",
+   "codal_name": null,
+   "tracked": true,
+   "letters": 0,
+   "deferred": 0,
+   "last": null,
+   "first_basis": "assumed"
+  },
+  {
+   "ticker": "کگل",
+   "name_fa": "گل گهر",
+   "first": null,
+   "expected": 102,
+   "resolved": 0,
+   "queued": 0,
+   "failed": 0,
+   "needs_review": 0,
+   "identity": "unknown",
+   "codal_name": null,
+   "tracked": true,
+   "letters": 0,
+   "deferred": 0,
+   "last": null,
+   "first_basis": "assumed"
+  },
+  {
+   "ticker": "کچاد",
+   "name_fa": "چادرملو",
+   "first": null,
+   "expected": 102,
+   "resolved": 0,
+   "queued": 0,
+   "failed": 0,
+   "needs_review": 0,
+   "identity": "unknown",
+   "codal_name": null,
+   "tracked": true,
+   "letters": 0,
+   "deferred": 0,
+   "last": null,
+   "first_basis": "assumed"
+  },
+  {
+   "ticker": "کنور",
+   "name_fa": "توسعه معدنی و صنعتی صبانور",
+   "first": null,
+   "expected": 102,
+   "resolved": 0,
+   "queued": 0,
+   "failed": 0,
+   "needs_review": 0,
+   "identity": "unknown",
+   "codal_name": null,
+   "tracked": true,
+   "letters": 0,
+   "deferred": 0,
+   "last": null,
+   "first_basis": "assumed"
   }
  ],
  "audit": null

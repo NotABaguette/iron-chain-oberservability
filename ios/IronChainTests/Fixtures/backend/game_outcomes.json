@@ -1,0 +1,742 @@
+{
+ "from": "1405/06/23",
+ "targets": [
+  {
+   "target": "billet_ime",
+   "horizon": "week",
+   "unit": "rial_per_ton",
+   "values": [
+    {
+     "period": "1405/06/21",
+     "value": 706696599,
+     "n": 25,
+     "final": true
+    },
+    {
+     "period": "1405/06/28",
+     "value": 709517600,
+     "n": 25,
+     "final": true
+    },
+    {
+     "period": "1405/07/04",
+     "value": 798414880,
+     "n": 24,
+     "final": true
+    },
+    {
+     "period": "1405/07/11",
+     "value": 874775230,
+     "n": 20,
+     "final": true
+    },
+    {
+     "period": "1405/07/18",
+     "value": 864734244,
+     "n": 21,
+     "final": true
+    },
+    {
+     "period": "1405/07/25",
+     "value": 921803462,
+     "n": 21,
+     "final": true
+    },
+    {
+     "period": "1405/08/02",
+     "value": 961540616,
+     "n": 19,
+     "final": true
+    },
+    {
+     "period": "1405/08/09",
+     "value": 854313254,
+     "n": 23,
+     "final": true
+    },
+    {
+     "period": "1405/08/16",
+     "value": 818259251,
+     "n": 24,
+     "final": true
+    },
+    {
+     "period": "1405/08/23",
+     "value": 919356552,
+     "n": 24,
+     "final": true
+    },
+    {
+     "period": "1405/08/30",
+     "value": 920472575,
+     "n": 27,
+     "final": true
+    },
+    {
+     "period": "1405/09/07",
+     "value": 1021446006,
+     "n": 23,
+     "final": true
+    }
+   ]
+  },
+  {
+   "target": "rebar_ime",
+   "horizon": "week",
+   "unit": "rial_per_ton",
+   "values": [
+    {
+     "period": "1405/06/21",
+     "value": 843483279,
+     "n": 22,
+     "final": true
+    },
+    {
+     "period": "1405/06/28",
+     "value": 866185666,
+     "n": 28,
+     "final": true
+    },
+    {
+     "period": "1405/07/11",
+     "value": 1035128437,
+     "n": 52,
+     "final": true
+    },
+    {
+     "period": "1405/07/18",
+     "value": 1000109851,
+     "n": 32,
+     "final": true
+    },
+    {
+     "period": "1405/08/02",
+     "value": 1107504735,
+     "n": 55,
+     "final": true
+    },
+    {
+     "period": "1405/08/09",
+     "value": 1062143211,
+     "n": 31,
+     "final": true
+    },
+    {
+     "period": "1405/08/16",
+     "value": 1022479235,
+     "n": 30,
+     "final": true
+    },
+    {
+     "period": "1405/08/23",
+     "value": 1065381956,
+     "n": 35,
+     "final": true
+    },
+    {
+     "period": "1405/08/30",
+     "value": 1105927774,
+     "n": 29,
+     "final": true
+    },
+    {
+     "period": "1405/09/07",
+     "value": 1172328239,
+     "n": 24,
+     "final": true
+    }
+   ]
+  },
+  {
+   "target": "usd_free",
+   "horizon": "day",
+   "unit": "rial",
+   "values": [
+    {
+     "period": "1405/06/23",
+     "value": 2313000,
+     "n": 1,
+     "final": true
+    },
+    {
+     "period": "1405/06/24",
+     "value": 2303950,
+     "n": 1,
+     "final": true
+    },
+    {
+     "period": "1405/06/25",
+     "value": 2305000,
+     "n": 1,
+     "final": true
+    },
+    {
+     "period": "1405/06/26",
+     "value": 2279000,
+     "n": 1,
+     "final": true
+    },
+    {
+     "period": "1405/06/28",
+     "value": 2302750,
+     "n": 1,
+     "final": true
+    },
+    {
+     "period": "1405/06/29",
+     "value": 2306000,
+     "n": 1,
+     "final": true
+    },
+    {
+     "period": "1405/06/30",
+     "value": 2308000,
+     "n": 1,
+     "final": true
+    },
+    {
+     "period": "1405/06/31",
+     "value": 2332000,
+     "n": 1,
+     "final": true
+    },
+    {
+     "period": "1405/07/01",
+     "value": 2317050,
+     "n": 1,
+     "final": true
+    },
+    {
+     "period": "1405/07/02",
+     "value": 2346150,
+     "n": 1,
+     "final": true
+    },
+    {
+     "period": "1405/07/04",
+     "value": 2333000,
+     "n": 1,
+     "final": true
+    },
+    {
+     "period": "1405/07/05",
+     "value": 2350000,
+     "n": 1,
+     "final": true
+    },
+    {
+     "period": "1405/07/06",
+     "value": 2448000,
+     "n": 1,
+     "final": true
+    },
+    {
+     "period": "1405/07/07",
+     "value": 2537000,
+     "n": 1,
+     "final": true
+    },
+    {
+     "period": "1405/07/08",
+     "value": 2547000,
+     "n": 1,
+     "final": true
+    },
+    {
+     "period": "1405/07/09",
+     "value": 2584650,
+     "n": 1,
+     "final": true
+    },
+    {
+     "period": "1405/07/11",
+     "value": 2679000,
+     "n": 1,
+     "final": true
+    },
+    {
+     "period": "1405/07/12",
+     "value": 2683000,
+     "n": 1,
+     "final": true
+    },
+    {
+     "period": "1405/07/13",
+     "value": 2687000,
+     "n": 1,
+     "final": true
+    },
+    {
+     "period": "1405/07/14",
+     "value": 2688200,
+     "n": 1,
+     "final": true
+    },
+    {
+     "period": "1405/07/15",
+     "value": 2632000,
+     "n": 1,
+     "final": true
+    },
+    {
+     "period": "1405/07/16",
+     "value": 2662000,
+     "n": 1,
+     "final": true
+    },
+    {
+     "period": "1405/07/18",
+     "value": 2651000,
+     "n": 1,
+     "final": true
+    },
+    {
+     "period": "1405/07/19",
+     "value": 2643050,
+     "n": 1,
+     "final": true
+    },
+    {
+     "period": "1405/07/20",
+     "value": 2626000,
+     "n": 1,
+     "final": true
+    },
+    {
+     "period": "1405/07/21",
+     "value": 2577100,
+     "n": 1,
+     "final": true
+    },
+    {
+     "period": "1405/07/22",
+     "value": 2639000,
+     "n": 1,
+     "final": true
+    },
+    {
+     "period": "1405/07/23",
+     "value": 2679000,
+     "n": 1,
+     "final": true
+    },
+    {
+     "period": "1405/07/25",
+     "value": 2638000,
+     "n": 1,
+     "final": true
+    },
+    {
+     "period": "1405/07/26",
+     "value": 2628000,
+     "n": 1,
+     "final": true
+    },
+    {
+     "period": "1405/07/27",
+     "value": 2633950,
+     "n": 1,
+     "final": true
+    },
+    {
+     "period": "1405/07/28",
+     "value": 2648000,
+     "n": 1,
+     "final": true
+    },
+    {
+     "period": "1405/07/29",
+     "value": 2694000,
+     "n": 1,
+     "final": true
+    },
+    {
+     "period": "1405/07/30",
+     "value": 2719050,
+     "n": 1,
+     "final": true
+    },
+    {
+     "period": "1405/08/02",
+     "value": 2685000,
+     "n": 1,
+     "final": true
+    },
+    {
+     "period": "1405/08/03",
+     "value": 2695000,
+     "n": 1,
+     "final": true
+    },
+    {
+     "period": "1405/08/04",
+     "value": 2715000,
+     "n": 1,
+     "final": true
+    },
+    {
+     "period": "1405/08/05",
+     "value": 2695000,
+     "n": 1,
+     "final": true
+    },
+    {
+     "period": "1405/08/06",
+     "value": 2695000,
+     "n": 1,
+     "final": true
+    },
+    {
+     "period": "1405/08/07",
+     "value": 2710600,
+     "n": 1,
+     "final": true
+    },
+    {
+     "period": "1405/08/09",
+     "value": 2705100,
+     "n": 1,
+     "final": true
+    },
+    {
+     "period": "1405/08/10",
+     "value": 2715000,
+     "n": 1,
+     "final": true
+    },
+    {
+     "period": "1405/08/11",
+     "value": 2715000,
+     "n": 1,
+     "final": true
+    },
+    {
+     "period": "1405/08/12",
+     "value": 2725000,
+     "n": 1,
+     "final": true
+    },
+    {
+     "period": "1405/08/13",
+     "value": 2689000,
+     "n": 1,
+     "final": true
+    },
+    {
+     "period": "1405/08/14",
+     "value": 2669000,
+     "n": 1,
+     "final": true
+    },
+    {
+     "period": "1405/08/16",
+     "value": 2661100,
+     "n": 1,
+     "final": true
+    },
+    {
+     "period": "1405/08/17",
+     "value": 2649000,
+     "n": 1,
+     "final": true
+    },
+    {
+     "period": "1405/08/18",
+     "value": 2639000,
+     "n": 1,
+     "final": true
+    },
+    {
+     "period": "1405/08/19",
+     "value": 2599000,
+     "n": 1,
+     "final": true
+    },
+    {
+     "period": "1405/08/20",
+     "value": 2640700,
+     "n": 1,
+     "final": true
+    },
+    {
+     "period": "1405/08/21",
+     "value": 2669000,
+     "n": 1,
+     "final": true
+    },
+    {
+     "period": "1405/08/23",
+     "value": 2699000,
+     "n": 1,
+     "final": true
+    },
+    {
+     "period": "1405/08/24",
+     "value": 2658050,
+     "n": 1,
+     "final": true
+    },
+    {
+     "period": "1405/08/25",
+     "value": 2687050,
+     "n": 1,
+     "final": true
+    },
+    {
+     "period": "1405/08/26",
+     "value": 2667100,
+     "n": 1,
+     "final": true
+    },
+    {
+     "period": "1405/08/27",
+     "value": 2663300,
+     "n": 1,
+     "final": true
+    },
+    {
+     "period": "1405/08/28",
+     "value": 2699700,
+     "n": 1,
+     "final": true
+    },
+    {
+     "period": "1405/08/30",
+     "value": 2689600,
+     "n": 1,
+     "final": true
+    },
+    {
+     "period": "1405/09/01",
+     "value": 2673750,
+     "n": 1,
+     "final": true
+    },
+    {
+     "period": "1405/09/02",
+     "value": 2709700,
+     "n": 1,
+     "final": true
+    },
+    {
+     "period": "1405/09/03",
+     "value": 2838900,
+     "n": 1,
+     "final": true
+    },
+    {
+     "period": "1405/09/04",
+     "value": 2928900,
+     "n": 1,
+     "final": true
+    },
+    {
+     "period": "1405/09/05",
+     "value": 2928900,
+     "n": 1,
+     "final": true
+    },
+    {
+     "period": "1405/09/07",
+     "value": 2987000,
+     "n": 1,
+     "final": true
+    },
+    {
+     "period": "1405/09/08",
+     "value": 2989700,
+     "n": 1,
+     "final": true
+    },
+    {
+     "period": "1405/09/09",
+     "value": 2950000,
+     "n": 1,
+     "final": true
+    },
+    {
+     "period": "1405/09/10",
+     "value": 2950210,
+     "n": 1,
+     "final": true
+    },
+    {
+     "period": "1405/09/11",
+     "value": 2950000,
+     "n": 1,
+     "final": true
+    },
+    {
+     "period": "1405/09/12",
+     "value": 2940500,
+     "n": 1,
+     "final": true
+    },
+    {
+     "period": "1405/09/14",
+     "value": 2940000,
+     "n": 1,
+     "final": true
+    }
+   ]
+  },
+  {
+   "target": "hrc_ime",
+   "horizon": "week",
+   "unit": "rial_per_ton",
+   "values": [
+    {
+     "period": "1405/06/21",
+     "value": 1109960881,
+     "n": 10,
+     "final": true
+    },
+    {
+     "period": "1405/06/28",
+     "value": 1002890066,
+     "n": 8,
+     "final": true
+    },
+    {
+     "period": "1405/07/11",
+     "value": 1226141166,
+     "n": 14,
+     "final": true
+    },
+    {
+     "period": "1405/07/18",
+     "value": 1221318293,
+     "n": 15,
+     "final": true
+    },
+    {
+     "period": "1405/07/25",
+     "value": 1272709000,
+     "n": 1,
+     "final": true
+    },
+    {
+     "period": "1405/08/02",
+     "value": 1348323708,
+     "n": 30,
+     "final": true
+    },
+    {
+     "period": "1405/08/09",
+     "value": 1157887574,
+     "n": 4,
+     "final": true
+    },
+    {
+     "period": "1405/08/16",
+     "value": 1273911228,
+     "n": 9,
+     "final": true
+    },
+    {
+     "period": "1405/08/23",
+     "value": 1393015512,
+     "n": 11,
+     "final": true
+    },
+    {
+     "period": "1405/08/30",
+     "value": 1416428200,
+     "n": 11,
+     "final": true
+    },
+    {
+     "period": "1405/09/07",
+     "value": 1494647246,
+     "n": 11,
+     "final": true
+    }
+   ]
+  },
+  {
+   "target": "concentrate_ime",
+   "horizon": "week",
+   "unit": "rial_per_ton",
+   "values": [
+    {
+     "period": "1405/06/21",
+     "value": 123160505,
+     "n": 12,
+     "final": true
+    },
+    {
+     "period": "1405/06/28",
+     "value": 125381741,
+     "n": 14,
+     "final": true
+    },
+    {
+     "period": "1405/07/04",
+     "value": 126591547,
+     "n": 9,
+     "final": true
+    },
+    {
+     "period": "1405/07/11",
+     "value": 133880425,
+     "n": 10,
+     "final": true
+    },
+    {
+     "period": "1405/07/18",
+     "value": 136025224,
+     "n": 10,
+     "final": true
+    },
+    {
+     "period": "1405/07/25",
+     "value": 138135066,
+     "n": 7,
+     "final": true
+    },
+    {
+     "period": "1405/08/02",
+     "value": 138575809,
+     "n": 8,
+     "final": true
+    },
+    {
+     "period": "1405/08/09",
+     "value": 140586593,
+     "n": 10,
+     "final": true
+    },
+    {
+     "period": "1405/08/16",
+     "value": 144475471,
+     "n": 8,
+     "final": true
+    },
+    {
+     "period": "1405/08/23",
+     "value": 147583813,
+     "n": 10,
+     "final": true
+    },
+    {
+     "period": "1405/08/30",
+     "value": 147369523,
+     "n": 10,
+     "final": true
+    },
+    {
+     "period": "1405/09/07",
+     "value": 145381502,
+     "n": 12,
+     "final": true
+    },
+    {
+     "period": "1405/09/14",
+     "value": 147207220,
+     "n": 6,
+     "final": false
+    }
+   ]
+  }
+ ]
+}

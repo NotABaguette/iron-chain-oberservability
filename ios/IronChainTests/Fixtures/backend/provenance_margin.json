@@ -1,71 +1,76 @@
 {
  "kind": "margin",
- "title_fa": "حاشیه فولادسازی (شمش)، آبان ۱۴۰۵",
- "value": 199519166,
+ "title_fa": "حاشیه تولید کنسانتره، انرژی به روش نُرم، آبان 1405",
+ "value": -20047793.0,
  "unit": "rial_per_ton",
- "method_fa": "اختلاف قیمت = شمش − (۰٫۹ × آهن اسفنجی + ۰٫۲۵ × قراضه)؛ انرژی = ۳۰ مترمکعب گاز × تعرفه + ۶۵۰ کیلووات‌ساعت برق × تعرفه؛ حاشیه = اختلاف − انرژی",
+ "method_fa": "اختلاف قیمت = قیمت محصول − Σ (تن نهاده برای هر تن × قیمت نهاده)؛ انرژی = گاز (m³ بر تن) × تعرفهٔ گاز + برق (kWh بر تن) × تعرفهٔ برق همان ماه؛ حاشیه = اختلاف قیمت − انرژی؛ درصد حاشیه = حاشیه ÷ قیمت محصول × 100.",
  "source": {
   "code": "ime",
   "name_fa": "بورس کالا",
-  "url": null
+  "url": "https://www.ime.co.ir/"
  },
  "period": {
   "ym": "1405/08",
-  "from": null,
-  "to": null,
+  "from": "1405/08/01",
+  "to": "1405/08/30",
   "day": null
  },
- "updated_at": "2026-12-06T03:30:00Z",
+ "updated_at": "2026-12-06T17:09:14Z",
  "evidence": {
   "type": "computed",
   "rows": []
  },
  "components": [
   {
-   "label_fa": "قیمت شمش",
-   "value": 683436844,
+   "label_fa": "قیمت کنسانتره سنگ آهن (محصول)",
+   "value": 142829477.0,
    "unit": "rial_per_ton",
    "ref": {
     "kind": "price",
-    "product": "billet",
+    "product": "concentrate",
     "source": "ime",
     "ym": "1405/08"
-   }
+   },
+   "role": "output"
   },
   {
-   "label_fa": "قیمت آهن اسفنجی × ۰٫۹",
-   "value": 376368381,
+   "label_fa": "1.8 تن سنگ آهن دانه‌بندی (کلوخه) برای هر تن",
+   "value": 90016000.0,
    "unit": "rial_per_ton",
    "ref": {
     "kind": "price",
-    "product": "dri",
+    "product": "ore",
     "source": "ime",
     "ym": "1405/08"
-   }
+   },
+   "role": "input",
+   "tons_per_ton": 1.8
   },
   {
-   "label_fa": "قیمت قراضه × ۰٫۲۵",
-   "value": 91848298,
+   "label_fa": "هزینهٔ انرژی (انرژی به روش نُرم)",
+   "value": 848470.0,
    "unit": "rial_per_ton",
-   "ref": {
-    "kind": "price",
-    "product": "scrap",
-    "source": "ime",
-    "ym": "1405/08"
+   "ref": null,
+   "role": "energy",
+   "detail": {
+    "gas_m3": 0.0,
+    "gas_rial_per_m3": 131870.0,
+    "elec_kwh": 85.0,
+    "elec_rial_per_kwh": 9982.0
    }
-  },
-  {
-   "label_fa": "هزینه انرژی",
-   "value": 15701000,
-   "unit": "rial_per_ton",
-   "ref": null
-  },
-  {
-   "label_fa": "حاشیه سود (٪)",
-   "value": 29.19,
-   "unit": "pct",
-   "ref": null
   }
  ],
- "links": []
+ "links": [],
+ "ref": {
+  "kind": "margin",
+  "link": "ore_to_concentrate",
+  "method": "norm",
+  "source": "ime",
+  "ym": "1405/08"
+ },
+ "spread": -19199323.0,
+ "energy": 848470.0,
+ "margin": -20047793.0,
+ "margin_pct": -14.04,
+ "fallback": []
 }

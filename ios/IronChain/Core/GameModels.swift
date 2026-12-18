@@ -4,6 +4,7 @@ import Foundation
 // provenance, opportunities, game"). Decoded with API.decoder (convertFromSnakeCase). Every enum
 // in the contract is closed but arrives as a plain String here: the views map known values to
 // Persian labels / symbols and show anything else as text, so a new value never breaks decoding.
+// The game endpoints only deliver content; the player's progress lives on the phone (GameEngine).
 
 // MARK: - Provenance
 
@@ -225,6 +226,9 @@ struct OppSubject: Decodable, Hashable, Sendable {
     var type: String
     @LooseString var code: String = ""
     var nameFa: String?
+    /// Company items: the product and market (`domestic` / `export`) of the sales line.
+    var product: String?
+    var market: String?
 }
 
 struct Metric: Decodable, Hashable, Sendable, Identifiable {
@@ -263,49 +267,9 @@ struct OpportunitiesResponse: Decodable, Sendable {
     @OrEmpty var warnings: [OppWarning] = []
 }
 
-// MARK: - Game objects
+// MARK: - Game content (GET /api/game/content)
 
-struct SkillRating: Decodable, Hashable, Sendable, Identifiable {
-    var area: String
-    var nameFa: String?
-    var rating: Double
-    var answered: Int?
-    var correct: Int?
-    var id: String { area }
-}
-
-struct GameProfile: Decodable, Hashable, Sendable {
-    var username: String?
-    var xp: Int
-    var level: Int
-    var levelTitleFa: String?
-    var levelFloorXp: Int?
-    /// nil at the top level.
-    var nextLevelXp: Int?
-    var streak: Int
-    var bestStreak: Int?
-    var freezes: Int?
-    var playedToday: Bool?
-    var placementDone: Bool?
-    @OrEmpty var skills: [SkillRating] = []
-    var badgesCount: Int?
-    var leaguePointsWeek: Int?
-}
-
-struct Mission: Decodable, Hashable, Sendable, Identifiable {
-    @LooseString var id: String = ""
-    var titleFa: String
-    var progress: Int
-    var target: Int
-    var xp: Int?
-    var done: Bool
-}
-
-struct MissionsBonus: Decodable, Hashable, Sendable {
-    var xp: Int
-    var claimed: Bool
-}
-
+/// A brief card. The server never sends `recap`; the app makes its own (GameEngine.recapCard).
 struct GameCard: Decodable, Hashable, Sendable, Identifiable {
     @LooseString var id: String = ""
     var kind: String
@@ -342,81 +306,41 @@ struct QuizChart: Decodable, Hashable, Sendable {
     var hasData: Bool { !x.isEmpty && series.contains { $0.data.contains { $0 != nil } } }
 }
 
+/// A question. Its answer travels with it (the app grades offline) but is sealed: see
+/// AnswerSeal.swift — only GameEngine.submit opens it, after recording the player's answer.
+/// Content is cached on the phone as the raw server bytes (ContentCache), so these types only decode.
 struct Question: Decodable, Hashable, Sendable, Identifiable {
     @LooseString var id: String = ""
-    var round: String?
     var skill: String?
     var difficulty: Int?
     var template: String?
+    var concept: String?
     var promptFa: String
     @OrEmpty var options: [QuizOption] = []
     var timeLimitS: Double?
     var chart: QuizChart?
+    var opportunityId: String?
+    var answer: SealedAnswer?
+
+    /// Playable: at least two options and an answer key.
+    var isPlayable: Bool { options.count >= 2 && answer != nil && !promptFa.isEmpty }
+    var level: Int { min(3, max(1, difficulty ?? 1)) }
 }
 
-struct AnswerState: Decodable, Hashable, Sendable {
-    var correct: Bool
-    var choice: String?
-    var correctChoice: String?
-}
-
-struct QuizBlock: Decodable, Hashable, Sendable {
-    var round: String?
-    @OrEmpty var questions: [Question] = []
-    /// Question id → answer, keyed by the raw id.
-    var answered: [String: AnswerState]?
-
-    func state(of id: String) -> AnswerState? { answered?[id] }
-}
-
-struct BossBlock: Decodable, Hashable, Sendable {
-    var day: String?
-    var done: Bool
-    var hp: Int?
-    @OrEmpty var questions: [Question] = []
-}
-
-struct BriefBlock: Decodable, Hashable, Sendable {
-    var done: Bool
-    var xp: Int?
-    @OrEmpty var cards: [GameCard] = []
-}
-
-struct Prediction: Decodable, Hashable, Sendable, Identifiable {
-    @LooseString var id: String = ""
-    var target: String
-    var nameFa: String?
-    var horizon: String?
-    var period: String?
-    var direction: String
-    var stake: Int
-    var baseValue: Double?
-    var basePeriod: String?
-    var status: String
-    var resultValue: Double?
-    var changePct: Double?
-    var actualDirection: String?
-    var points: Int?
-    var madeAt: String?
-    var resolvedAt: String?
-}
-
-struct PredictionTarget: Decodable, Hashable, Sendable, Identifiable {
+/// A prediction target of the day.
+struct GameTarget: Decodable, Hashable, Sendable, Identifiable {
     var target: String
     var nameFa: String
     var horizon: String?
-    var period: String?
-    var closesAt: String?
     var unit: String?
-    var baseValue: Double?
-    var basePeriod: String?
-    var spark: Spark?
-    var mine: Prediction?
-    var locked: Bool?
     var unlockLevel: Int?
-    var id: String { target }
-
-    var isLocked: Bool { locked ?? false }
+    var flatBandPct: Double?
+    var period: String
+    var basePeriod: String
+    var closesAt: String?
+    var baseValue: Double?
+    var spark: Spark?
+    var id: String { target + ":" + period }
 
     func isClosed(now: Date) -> Bool {
         guard let c = ISOTime.parse(closesAt) else { return false }
@@ -424,161 +348,60 @@ struct PredictionTarget: Decodable, Hashable, Sendable, Identifiable {
     }
 }
 
-struct PredictionsBlock: Decodable, Hashable, Sendable {
-    var chipsLeft: Int
-    var chipsTotal: Int?
-    @OrEmpty var targets: [PredictionTarget] = []
-    @OrEmpty var recent: [Prediction] = []
-}
-
-struct LeaderRow: Decodable, Hashable, Sendable, Identifiable {
-    var rank: Int?
-    var username: String
-    var points: Int?
-    var xp: Int?
-    var level: Int?
-    var streak: Int?
-    var me: Bool?
-    var id: String { username }
-    var isMe: Bool { me ?? false }
-}
-
-struct LeagueSnippet: Decodable, Hashable, Sendable {
-    var period: String?
-    var rank: Int?
-    var of: Int?
-    var points: Int?
-    @OrEmpty var top: [LeaderRow] = []
-}
-
-struct GameNotification: Decodable, Hashable, Sendable, Identifiable {
+/// Data-driven notifications only: `top_opportunity` and `data_warning`.
+struct ContentNotification: Decodable, Hashable, Sendable, Identifiable {
     @LooseString var id: String = ""
     var kind: String
     var titleFa: String
     var bodyFa: String?
     var at: String?
+    var opportunityId: String?
+    var source: String?
 }
 
-struct Badge: Decodable, Hashable, Sendable, Identifiable {
-    var code: String
-    var nameFa: String
-    var descFa: String?
-    var icon: String?
-    var earnedAt: String?
-    var id: String { code }
-    var isEarned: Bool { earnedAt != nil }
+struct BriefContent: Decodable, Hashable, Sendable {
+    @OrEmpty var cards: [GameCard] = []
 }
 
-struct LevelUp: Decodable, Hashable, Sendable {
-    var level: Int
-    var titleFa: String?
-}
-
-// MARK: - Game endpoints
-
-/// GET /api/game/today
-struct GameToday: Decodable, Sendable {
+struct GameContent: Decodable, Sendable {
     var day: String
-    var week: String?
-    var now: String?
-    var profile: GameProfile
-    @OrEmpty var missions: [Mission] = []
-    var missionsBonus: MissionsBonus?
-    var brief: BriefBlock?
-    var quiz: QuizBlock?
-    var boss: BossBlock?
-    var predictions: PredictionsBlock?
-    var league: LeagueSnippet?
-    @OrEmpty var notifications: [GameNotification] = []
+    var week: String
+    var weekday: Int?
+    var generatedAt: String?
+    var dataAsOf: [String: String]?
+    var brief: BriefContent?
+    @OrEmpty var pool: [Question] = []
+    @OrEmpty var placement: [Question] = []
+    @OrEmpty var boss: [Question] = []
+    @OrEmpty var targets: [GameTarget] = []
+    @OrEmpty var notifications: [ContentNotification] = []
     @OrEmpty var staleSources: [String] = []
+
+    var cards: [GameCard] { brief?.cards ?? [] }
 }
 
-/// POST /api/game/brief
-struct BriefResult: Decodable, Sendable {
-    var xp: Int
-    var profile: GameProfile
-    @OrEmpty var missions: [Mission] = []
-    var levelUp: LevelUp?
-    @OrEmpty var badges: [Badge] = []
+// MARK: - Outcomes (GET /api/game/outcomes)
+
+struct OutcomeValue: Decodable, Hashable, Sendable {
+    var period: String
+    var value: Double?
+    var n: Int?
+    var final: Bool?
+    var isFinal: Bool { final ?? false }
 }
 
-struct SkillChange: Decodable, Hashable, Sendable {
-    var area: String
-    var ratingBefore: Double?
-    var ratingAfter: Double?
+struct OutcomeSeries: Decodable, Hashable, Sendable {
+    var target: String
+    var horizon: String?
+    var unit: String?
+    @OrEmpty var values: [OutcomeValue] = []
 
-    var delta: Double? {
-        guard let a = ratingAfter, let b = ratingBefore else { return nil }
-        return a - b
-    }
+    func value(_ period: String) -> OutcomeValue? { values.first { $0.period == period } }
 }
 
-/// POST /api/game/answer
-struct AnswerResult: Decodable, Sendable {
-    @LooseString var questionId: String = ""
-    var correct: Bool
-    var correctChoice: String?
-    var explanationFa: String?
-    var chart: QuizChart?
-    @OrEmpty var provenance: [ProvRef] = []
-    var xp: Int
-    var speedBonus: Int?
-    var skill: SkillChange?
-    var profile: GameProfile
-    @OrEmpty var missions: [Mission] = []
-    var levelUp: LevelUp?
-    @OrEmpty var badges: [Badge] = []
-}
+struct GameOutcomes: Decodable, Sendable {
+    var from: String?
+    @OrEmpty var targets: [OutcomeSeries] = []
 
-/// POST /api/game/predict
-struct PredictResult: Decodable, Sendable {
-    var prediction: Prediction
-    var chipsLeft: Int
-    var profile: GameProfile
-    @OrEmpty var missions: [Mission] = []
-}
-
-struct SkillPoint: Decodable, Hashable, Sendable {
-    var day: String
-    var area: String
-    var rating: Double
-}
-
-struct ForecastStats: Decodable, Hashable, Sendable {
-    var made: Int
-    var won: Int
-    var lost: Int
-    var void: Int?
-    var hitRate: Double?
-    var baselineHitRate: Double?
-    var beatsBaseline: Bool?
-    var bestRun: Int?
-}
-
-struct GameRecords: Decodable, Hashable, Sendable {
-    var bestStreak: Int?
-    var perfectRounds: Int?
-    var bossesBeaten: Int?
-}
-
-struct XPDay: Decodable, Hashable, Sendable {
-    var day: String
-    var xp: Int
-}
-
-/// GET /api/game/profile
-struct GameProfileResponse: Decodable, Sendable {
-    var profile: GameProfile
-    @OrEmpty var badges: [Badge] = []
-    @OrEmpty var skillHistory: [SkillPoint] = []
-    var forecast: ForecastStats?
-    var records: GameRecords?
-    @OrEmpty var history: [XPDay] = []
-}
-
-/// GET /api/game/leaderboard
-struct LeaderboardResponse: Decodable, Sendable {
-    var period: String?
-    var week: String?
-    @OrEmpty var rows: [LeaderRow] = []
+    func series(_ target: String) -> OutcomeSeries? { targets.first { $0.target == target } }
 }
