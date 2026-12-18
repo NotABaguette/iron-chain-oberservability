@@ -53,8 +53,10 @@ class Stubs:
 
 def test_config_defaults_and_env(tmp_path):
     c = sch.load_config(env={}, data_dir=tmp_path, env_file=None)
-    assert c.enabled == ("fx", "ime", "codal", "map")
+    assert c.enabled == ("fx", "ime", "codal", "map", "audit")
     assert [t.strftime("%H:%M") for t in c.jobs["fx"].times] == ["09:30", "13:30", "17:30"]
+    assert [t.strftime("%H:%M") for t in c.jobs["audit"].times] == ["23:00"]
+    assert c.jobs["audit"].days is None and c.audit_refetch == 5
     assert c.jobs["ime"].days == frozenset({5, 6, 0, 1, 2})  # Sat-Wed
     assert c.ime_lookback_days == 7 and c.ime_cats is None
     c = sch.load_config(env={"ORECHAIN_SCHED_FX_TIMES": "08:00, 20:15",
@@ -114,8 +116,8 @@ def test_tick_runs_due_jobs_in_order_and_saves_state(cfg):
     stubs = Stubs()
     state: dict = {}
     res = sch.tick(cfg, state, T(*WED, 22, 30), runners=stubs.runners())
-    assert stubs.calls == ["fx", "ime", "codal", "map"]
-    assert res == {"fx": True, "ime": True, "codal": True, "map": True}
+    assert stubs.calls == ["fx", "ime", "codal", "map", "audit"]
+    assert res == {"fx": True, "ime": True, "codal": True, "map": True, "audit": True}
     saved = json.loads(cfg.state_path.read_text(encoding="utf-8"))
     assert saved["ime"]["last_status"] == "ok" and "last_success" in saved["ime"]
     # same moment again (e.g. the next tick a minute later): nothing is due
@@ -133,17 +135,17 @@ def test_catch_up_after_downtime_runs_each_job_once(cfg):
     state = sch.load_state(cfg.state_path)
     now = T(*(2026, 12, 1), 12, 0)
     sch.tick(cfg, state, now, runners=stubs.runners())
-    assert stubs.calls == ["fx", "ime", "codal", "map"]  # each once, not once per missed slot
+    assert stubs.calls == ["fx", "ime", "codal", "map", "audit"]  # each once, not per missed slot
     for minute in range(1, 30):
         sch.tick(cfg, state, now + timedelta(minutes=minute), runners=stubs.runners())
-    assert stubs.calls == ["fx", "ime", "codal", "map"]
+    assert stubs.calls == ["fx", "ime", "codal", "map", "audit"]
     # a restart right after does not re-run anything
     state = sch.load_state(cfg.state_path)
     sch.tick(cfg, state, now + timedelta(minutes=31), runners=stubs.runners())
-    assert len(stubs.calls) == 4
+    assert len(stubs.calls) == 5
     # next fx slot (13:30) runs fx only
     sch.tick(cfg, state, T(*(2026, 12, 1), 13, 31), runners=stubs.runners())
-    assert stubs.calls[4:] == ["fx"]
+    assert stubs.calls[5:] == ["fx"]
 
 
 def test_failure_is_isolated_and_retried_at_next_slot(cfg, caplog):
@@ -151,8 +153,8 @@ def test_failure_is_isolated_and_retried_at_next_slot(cfg, caplog):
     state: dict = {}
     with caplog.at_level(logging.INFO):
         res = sch.tick(cfg, state, T(*WED, 20, 0), runners=stubs.runners())
-    assert res == {"fx": False, "ime": False, "codal": False, "map": True}
-    assert stubs.calls == ["fx", "ime", "codal", "map"]
+    assert res == {"fx": False, "ime": False, "codal": False, "map": True, "audit": True}
+    assert stubs.calls == ["fx", "ime", "codal", "map", "audit"]
     assert state["fx"]["last_status"] == "failed"
     assert "RuntimeError: TGJU down" in state["fx"]["last_error"]
     assert state["ime"]["last_error"] == "returned 1"
@@ -172,7 +174,7 @@ def test_failure_is_isolated_and_retried_at_next_slot(cfg, caplog):
     stubs.behaviour = {}
     stubs.calls.clear()
     sch.tick(cfg, state, T(*THU, 9, 31), runners=stubs.runners())
-    assert stubs.calls == ["fx", "codal", "map"]  # map follows the successful codal
+    assert stubs.calls == ["fx", "codal", "map", "audit"]  # map follows the successful codal
     assert state["fx"]["last_status"] == "ok" and "last_error" not in state["fx"]
 
 
@@ -221,6 +223,32 @@ def test_job_wiring_calls_collectors(cfg, monkeypatch):
     assert "codal_parse" in seen and seen["codal_parse"].reparse is False  # parse still runs
     sch.RUNNERS["map"](cfg, now)
     assert seen["map"].source is None
+
+
+def test_audit_job_daily_at_23_and_wiring(tmp_path, monkeypatch):
+    import orechain.audit as audit
+    cfg = sch.load_config(env={}, data_dir=tmp_path, env_file=None)
+    job = cfg.jobs["audit"]
+    # every day, Thursday and Friday included
+    assert sch.latest_slot(job, T(*FRI, 23, 30)) == T(*FRI, 23, 0)
+    assert sch.latest_slot(job, T(*THU, 22, 59)) == T(*WED, 23, 0)
+    assert sch.next_slot(job, T(*THU, 8, 0)) == T(*THU, 23, 0)
+    state = {"audit": {"last_attempt": T(*WED, 23, 5).isoformat()}}
+    assert not sch.is_due(job, T(*THU, 22, 0), state)[0]
+    assert sch.is_due(job, T(*THU, 23, 1), state)[0]
+    seen = {}
+    monkeypatch.setattr(audit, "run", lambda args: seen.setdefault("args", args) and 0)
+    assert sch.RUNNERS["audit"](cfg, T(*THU, 23, 0)) == 0
+    assert seen["args"].source is None and seen["args"].refetch == 5
+    cfg = sch.load_config(env={"ORECHAIN_SCHED_AUDIT_TIMES": "02:15",
+                               "ORECHAIN_SCHED_AUDIT_REFETCH": "0",
+                               "ORECHAIN_SCHED_JOBS": "audit,fx"},
+                          data_dir=tmp_path, env_file=None)
+    assert [t.strftime("%H:%M") for t in cfg.jobs["audit"].times] == ["02:15"]
+    assert cfg.enabled == ("fx", "audit") and cfg.audit_refetch == 0
+    seen.clear()
+    sch.RUNNERS["audit"](cfg, T(*THU, 2, 15))
+    assert seen["args"].refetch == 0
 
 
 def test_lock(tmp_path):
@@ -278,7 +306,7 @@ def test_run_once_single_job(tmp_settings, monkeypatch, no_scheduler_handlers):
     # --once: all enabled jobs; a failure gives exit code 1 but the rest still run
     stubs.calls.clear()
     assert sch.run(argparse.Namespace(once=True, job=None, status=False)) == 1
-    assert stubs.calls == ["fx", "ime", "codal", "map"]
+    assert stubs.calls == ["fx", "ime", "codal", "map", "audit"]
     # refused while another live scheduler holds the lock
     (data / "scheduler.lock").write_text(json.dumps({"pid": 424242}), encoding="utf-8")
     monkeypatch.setattr(sch, "pid_alive", lambda pid: True)
@@ -295,6 +323,7 @@ def test_cli_scheduler_options():
     assert a.once and a.job == "fx" and not a.status
     a = p.parse_args(["collect", "ime", "--from", "1405/09/01", "--to", "1405/09/07", "--force"])
     assert a.force is True
+    assert p.parse_args(["scheduler", "--job", "audit"]).job == "audit"
     with pytest.raises(SystemExit):
         p.parse_args(["scheduler", "--job", "nope"])
 

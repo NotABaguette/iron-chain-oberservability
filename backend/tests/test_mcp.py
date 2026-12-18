@@ -37,6 +37,7 @@ TOOL_NAMES = {"get_catalog", "get_overview", "get_price_series", "get_fx", "get_
               "get_ratios_to_billet", "get_ratio_matrix", "get_ratio_pair", "get_balance",
               "get_codal_billet", "get_codal_company", "list_codal_letters",
               "describe_database", "query_database"}
+TOOL_NAMES |= {"get_data_quality", "get_provenance"}
 
 
 def rpc(method: str, params: dict | None = None, id_: int | str = 1) -> dict:
@@ -205,6 +206,19 @@ API_CASES = [
     ("list_codal_letters", {}, "/api/codal/letters"),
     ("list_codal_letters", {"ticker": "فخوز", "status": "parsed"},
      "/api/codal/letters?ticker=فخوز&status=parsed"),
+    ("get_provenance", {"kind": "price", "product": "billet", "ym": "1405/08"},
+     "/api/provenance?kind=price&product=billet&ym=1405/08"),
+    ("get_provenance", {"kind": "fx", "fx": "free", "day": "1405/08/05"},
+     "/api/provenance?kind=fx&fx=free&day=1405/08/05"),
+    ("get_provenance", {"kind": "codal", "ticker": "فخوز", "ym": "1405/08", "product": "billet",
+                        "market": "blend"},
+     "/api/provenance?kind=codal&ticker=فخوز&ym=1405/08&product=billet&market=blend"),
+    ("get_provenance", {"kind": "ratio", "product": "rebar", "ref": "codal_domestic",
+                        "ym": "1405/08"},
+     "/api/provenance?kind=ratio&product=rebar&ref=codal_domestic&ym=1405/08"),
+    ("get_provenance", {"kind": "margin", "link": "billet_to_rebar", "ym": "1405/08",
+                        "metric": "spread"},
+     "/api/provenance?kind=margin&link=billet_to_rebar&ym=1405/08&metric=spread"),
 ]
 
 
@@ -218,6 +232,17 @@ def test_tool_equals_api(api, name, args, path):
     res = call(name, args)
     assert res["isError"] is False
     assert res["structuredContent"] == expected
+
+
+def test_data_quality_tool_equals_api(api, monkeypatch):
+    from orechain.metrics import quality
+    monkeypatch.setattr(quality, "_now", lambda: datetime(2026, 12, 6, 15, 0, tzinfo=UTC))
+    r = api.get("/api/quality")
+    assert r.status_code == 200, r.text
+    res = call("get_data_quality")
+    assert res["isError"] is False and res["structuredContent"] == r.json()
+    assert err_text(call("get_data_quality", {"x": 1}))
+    assert err_text(call("get_provenance", {}))  # kind is required
 
 
 def test_tools_see_the_data(app_db):  # noqa: F811
@@ -246,6 +271,14 @@ ERROR_CASES = [
     ("get_codal_company", {"ticker": "XYZ"}, "/api/codal/company?ticker=XYZ"),
     ("get_codal_company", {}, "/api/codal/company"),
     ("list_codal_letters", {"status": "done"}, "/api/codal/letters?status=done"),
+    ("get_provenance", {"kind": "price", "product": "billet"},
+     "/api/provenance?kind=price&product=billet"),
+    ("get_provenance", {"kind": "price", "product": "scrap", "ym": "1405/08"},
+     "/api/provenance?kind=price&product=scrap&ym=1405/08"),
+    ("get_provenance", {"kind": "ratio", "product": "rebar", "ym": "1405/08"},
+     "/api/provenance?kind=ratio&product=rebar&ym=1405/08"),
+    ("get_provenance", {"kind": "codal", "ticker": "XYZ", "ym": "1405/08"},
+     "/api/provenance?kind=codal&ticker=XYZ&ym=1405/08"),
 ]
 
 

@@ -21,8 +21,10 @@ modules exist. Each target is a function ``run(args: argparse.Namespace) -> int 
         args.ticker: str | None, args.reparse: bool
     map [--source ime|codal]                           -> orechain.mapping.apply:run
         args.source: "ime" | "codal" | None (None = all)
+    audit [--source ime|codal|fx] [--refetch N]        -> orechain.audit:run
+        args.source: "ime" | "codal" | "fx" | None (None = all), args.refetch: int (0 = no network)
     scheduler [--once] [--job NAME] [--status]         -> orechain.scheduler:run
-        args.once: bool, args.job: "fx" | "ime" | "codal" | "map" | None, args.status: bool
+        args.once: bool, args.job: "fx" | "ime" | "codal" | "map" | "audit" | None, args.status: bool
     serve [--host H] [--port P] [--reload]             -> orechain.api.app:run
         args.host, args.port: default from settings; args.reload: bool
     mcp [--user NAME]                                  -> orechain.mcp.stdio:run
@@ -299,9 +301,15 @@ def build_parser() -> argparse.ArgumentParser:
     mp.add_argument("--source", choices=["ime", "codal"])
     mp.set_defaults(func=delegate("orechain.mapping.apply"))
 
+    au = sub.add_parser("audit", help="check stored data against its sources (writes audit/latest.json)")
+    au.add_argument("--source", choices=["ime", "codal", "fx"], help="audit only this source")
+    au.add_argument("--refetch", type=int, default=5, metavar="N",
+                    help="re-fetch up to N recent IME windows and 30 days of TGJU (0 = no network)")
+    au.set_defaults(func=delegate("orechain.audit"))
+
     sch = sub.add_parser("scheduler", help="run the collection scheduler (long-running)")
     sch.add_argument("--once", action="store_true", help="run every enabled job once and exit")
-    sch.add_argument("--job", choices=["fx", "ime", "codal", "map"],
+    sch.add_argument("--job", choices=["fx", "ime", "codal", "map", "audit"],
                      help="run only this job, once, and exit")
     sch.add_argument("--status", action="store_true",
                      help="print last run and next slot per job, run nothing")
