@@ -1,12 +1,11 @@
 import XCTest
 @testable import IronChain
 
-/// Decodes real backend responses (captured from the FastAPI app with the backend test world,
-/// tests/test_api_auth.py::app_db) and every demo response (frontend/src/api/mock.ts).
+/// Decodes real backend responses (Fixtures/backend: captured from the FastAPI app, the newer ones
+/// with ios/tools/capture-backend.py) and every demo response in demo.json.
 final class DecodingTests: XCTestCase {
     private func fixture(_ name: String) throws -> Data {
-        let bundle = Bundle(for: DecodingTests.self)
-        let url = try XCTUnwrap(bundle.url(forResource: name, withExtension: "json"), "missing fixture " + name)
+        let url = try XCTUnwrap(TestFiles.fixtureURL(name), "missing fixture " + name)
         return try Data(contentsOf: url)
     }
 
@@ -121,7 +120,7 @@ final class DecodingTests: XCTestCase {
 
 /// Every bundled demo response decodes, and demo filtering behaves like mock.ts.
 final class DemoDataTests: XCTestCase {
-    let demo = DemoDataSource()
+    let demo = TestFiles.demoSource()
 
     func testAllDemoResponsesDecode() throws {
         XCTAssertGreaterThan(demo.keys.count, 100)

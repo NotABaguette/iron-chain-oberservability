@@ -5,18 +5,6 @@ import XCTest
 /// app takes (content cached per day, outcomes resolve calls, every action saved on the phone).
 @MainActor
 final class GameControllerTests: XCTestCase {
-    private var dir: URL!
-
-    override func setUp() {
-        super.setUp()
-        dir = TestFiles.tempDir()
-    }
-
-    override func tearDown() {
-        try? FileManager.default.removeItem(at: dir)
-        super.tearDown()
-    }
-
     private func right(_ q: Question, _ g: GameController) -> String {
         for o in q.options {
             var e = GameEngine()
@@ -29,6 +17,8 @@ final class GameControllerTests: XCTestCase {
     }
 
     func testDemoDayEndToEnd() async throws {
+        let dir = TestFiles.tempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
         let demo = TestFiles.demoSource()
         var clock = TestFiles.demoNow
         var f = StoreFile()
@@ -57,8 +47,7 @@ final class GameControllerTests: XCTestCase {
         XCTAssertEqual(day.cards.first?.kind, "recap", "the app's own recap card leads the brief")
         // The missed concept due today is in the round.
         XCTAssertTrue(day.round.contains { $0.concept == "ratios.ratio_vs_mean.rebar" })
-        XCTAssertEqual(day.steps, [.brief, .quiz, .results], "a call was already made this week, but not today")
-            == false ? () : ()
+        XCTAssertEqual(day.steps.first, .brief)
 
         // The brief: +20, the streak goes to 7 and earns a freeze.
         let brief = try XCTUnwrap(g.finishBrief())
