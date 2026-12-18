@@ -1,0 +1,1120 @@
+# Global market series: the fixed catalog (docs/global-sources-research.md, section 4).
+#
+# Each series is defined once: a stable `code`, names, the chain `product` it informs (or
+# none) and its instruments. An instrument is ONE provider assessment:
+# (provider, symbol, bate, calc_type) + currency, uom, basis, frequency, publish weekday and
+# spec versions. Bates are separate instruments (`bates: [low, mid, high]` seeds one per
+# bate); providers are never averaged together.
+#
+# - `chain: true` marks the one series per product whose `primary` instrument feeds the
+#   chain's `global` price source (monthly mean, converted with the free dollar). Only USD
+#   or IRR primaries can be chain series.
+# - `primary: true` marks the series' display instrument (for a multi-bate entry: the
+#   display bate, `c` for Platts, `mid` for Fastmarkets, `value` otherwise).
+# - `specs`: spec versions; `effective_from: null` = since launch (start not recorded).
+#   A later version is a break in the series; values across a break are never spliced.
+# - `verify: true`: the code was seen only in a search snippet of a page that refused
+#   automated fetching (or a detail is unconfirmed); confirm with the provider (verify_note).
+# - `aliases`: other spellings of the symbol in exports (e.g. a Platts SBB code, an ECB
+#   currency column, a World Bank column header). `code_public: false`: no public code
+#   exists; the symbol is a local identifier for manual entries.
+#
+# Seeding (`python -m orechain db seed`) inserts missing rows and never changes existing
+# ones (edits made in the database survive); `--force` overwrites from this file.
+#
+# Open items (not in the catalog until confirmed):
+# - Fastmarkets "fot Qingdao" portside index, 62% -> 61% Fe rename noted in the price list
+#   [FM-PL]: the research gives no symbol for it. Add it here (two spec versions) once the
+#   owner reads the symbol from the Fastmarkets price list. The cfr Qingdao 62%/61% pair
+#   (MB-IRO-0008 / MB-IRO-0191) is in series 1.
+# - Argus, Mysteel, Kallanish, BigMint, SteelOrbis and Platts HBI/DRI codes are not public.
+
+providers:
+  platts:
+    bates: [c]
+    attribution: "Source: S&P Global Commodity Insights (Platts)"
+    verify: true
+    verify_note: >-
+      Code seen in search snippets of spglobal.com subscriber notes (the pages refuse
+      automated fetching); confirm it in the Platts symbol list or the Excel Add-In.
+  fastmarkets:
+    bates: [low, mid, high]
+    attribution: "Includes content supplied by Fastmarkets; Copyright © Fastmarkets"
+    source_refs: [FM-PL]
+  metal_expert:
+    bates: [value]
+    attribution: "Source: Metal Expert"
+  world_bank:
+    bates: [value]
+    attribution: "Source: World Bank Commodity Price Data (The Pink Sheet), CC BY 4.0"
+  fred:
+    bates: [value]
+  ecb:
+    bates: [value]
+    attribution: "Source: European Central Bank, euro foreign exchange reference rates"
+  exchange:
+    bates: [settle]
+
+series:
+  # --- 1 (P1) --------------------------------------------------------------------------
+  - code: iron_ore_fines_cfr_china_benchmark
+    rank: 1
+    p1: true
+    name_fa: سنگ آهن دانه‌ریز (فاین) CFR چین، شاخص مرجع
+    name_en: Iron ore fines CFR China (benchmark)
+    product: ore
+    chain: true
+    note: >-
+      Price anchor for ore and concentrate. USD per dry metric tonne as published (no
+      moisture conversion in the chain).
+    instruments:
+      - provider: platts
+        symbol: IODBZ00
+        primary: true
+        description: IODEX iron ore fines CFR China
+        currency: USD
+        uom: dmt
+        basis: CFR China (Qingdao)
+        frequency: daily
+        source_refs: [SPG-IO61, SPG-IO61P, SPG-SYM-IO]
+        specs:
+          - effective_from: null
+            text: 62% Fe fines (IODEX), until 2026-01-01
+            fe_pct: 62
+            notice_url: https://www.spglobal.com/energy/en/pricing-benchmarks/our-methodology/subscriber-notes/070125-platts-to-update-iodex-quality-specifications-to-reflect-61-fe-effective-jan-2-2026
+          - effective_from: 2026-01-02
+            text: 61% Fe fines (Si 4.5%, Al 2.5%, P 0.1%); symbol unchanged, description renamed
+            fe_pct: 61
+            notice_url: https://www.spglobal.com/energy/en/pricing-benchmarks/our-methodology/subscriber-notes/010226-platts-updates-iodex-quality-specifications-to-reflect-61-fe-effective-jan-2-2026
+      - provider: fastmarkets
+        symbol: MB-IRO-0191
+        description: Iron ore 61% Fe fines, cfr Qingdao, $/dmt (MBIOI-61)
+        currency: USD
+        uom: dmt
+        basis: CFR Qingdao
+        frequency: daily
+        launched: 2025-06-02
+        source_refs: [FM-PL, FM-IO]
+        specs:
+          - effective_from: 2025-06-02
+            text: "61% Fe fines: Fe 61, Si 4.3, Al 2.5, P 0.095"
+            fe_pct: 61
+            notice_url: https://www.fastmarkets.com/uploads/2026/10/fm-mb-iron-ore-indices-1.pdf
+      - provider: fastmarkets
+        symbol: MB-IRO-0008
+        description: Iron ore 62% Fe fines, cfr Qingdao, $/dmt (MBIOI-62, continuity)
+        currency: USD
+        uom: dmt
+        basis: CFR Qingdao
+        frequency: daily
+        launched: 2008-05-23
+        source_refs: [FM-PL, FM-IO]
+        specs:
+          - effective_from: 2008-05-23
+            text: "62% Fe fines: Fe 62 (60-63.5), SiO2 4, Al2O3 2.3, P 0.10, S 0.02, moisture 8; min 30kt; 6:30pm SGT"
+            fe_pct: 62
+            moisture_pct: 8
+            notice_url: https://www.fastmarkets.com/uploads/2026/10/fm-mb-iron-ore-indices-1.pdf
+      - provider: world_bank
+        symbol: IRON_ORE
+        aliases: ["Iron ore, cfr spot"]
+        description: Iron ore, cfr spot (Pink Sheet, Monthly Prices sheet)
+        currency: USD
+        uom: dmt
+        basis: CFR China
+        frequency: monthly
+        calc_type: monthly_avg
+        source_refs: [WB-PS, WB-XLSX, WB-LIC]
+        verify_note: >-
+          Column header reads ($/dmtu) but the Pink Sheet notes give spot in US$/dmt and
+          pre-2008 contract prices in US cents/dmtu. Cites Bloomberg among its sources: a
+          monthly sanity check, not a daily benchmark.
+        specs:
+          - effective_from: null
+            text: Vale (Carajás) contract price; the Pink Sheet notes give contract prices in US cents/dmtu
+          - effective_from: 2006-01-01
+            text: 63.5% Fe (2006 to Nov-2008, per the Pink Sheet notes)
+            fe_pct: 63.5
+          - effective_from: 2008-12-01
+            text: 62% Fe fines, CFR China, spot, US$/dmt
+            fe_pct: 62
+      - provider: fred
+        symbol: PIORECRUSDM
+        description: Global price of Iron Ore (IMF Primary Commodity Prices, via FRED)
+        attribution: "Source: International Monetary Fund, Global price of Iron Ore [PIORECRUSDM], retrieved from FRED, Federal Reserve Bank of St. Louis"
+        currency: USD
+        uom: mt
+        basis: China import, CFR
+        frequency: monthly
+        calc_type: monthly_avg
+        source_refs: [FRED-IO, IMF-CP]
+        specs:
+          - effective_from: null
+            text: IMF Primary Commodity Prices, iron ore, US$ per metric ton (IMF terms apply)
+
+  # --- 2 (P1) --------------------------------------------------------------------------
+  - code: iron_ore_conc_65_cfr_china
+    rank: 2
+    p1: true
+    name_fa: کنسانتره سنگ آهن 65% CFR چین
+    name_en: Iron ore 65% Fe concentrate CFR China
+    product: concentrate
+    chain: true
+    instruments:
+      - provider: fastmarkets
+        symbol: MB-IRO-0013
+        primary: true
+        description: Iron ore 65% Fe concentrate, cfr Qingdao, $/dmt (MBIOI-CO)
+        currency: USD
+        uom: dmt
+        basis: CFR Qingdao
+        frequency: daily
+        launched: 2012-09-28
+        source_refs: [FM-PL, FM-IO]
+        specs:
+          - effective_from: 2012-09-28
+            text: 65% Fe concentrate
+            fe_pct: 65
+      - provider: fastmarkets
+        symbol: MB-IRO-0189
+        description: 65% Fe concentrate premium, cfr Qingdao (MBIOI-COP)
+        currency: USD
+        uom: dmt
+        basis: CFR Qingdao, premium
+        frequency: daily
+        launched: 2023-04-03
+        allow_negative: true
+        specs:
+          - effective_from: 2023-04-03
+            text: Premium of 65% Fe concentrate
+            fe_pct: 65
+      - provider: platts
+        symbol: IOPRM00
+        description: 65% Fe fines CFR China
+        currency: USD
+        uom: dmt
+        basis: CFR China
+        source_refs: [SPG-IOSPEC]
+        verify_note: >-
+          Older snippet of the Platts iron ore specifications; current status and frequency
+          not verified.
+        specs:
+          - effective_from: null
+            text: 65% Fe fines
+            fe_pct: 65
+
+  # --- 3 (P1) --------------------------------------------------------------------------
+  - code: pellet_bf_65_cfr_china
+    rank: 3
+    p1: true
+    name_fa: گندله کوره بلند 65% CFR چین
+    name_en: Blast-furnace pellet 65% Fe CFR China
+    product: pellet
+    chain: true
+    instruments:
+      - provider: fastmarkets
+        symbol: MB-IRO-0012
+        primary: true
+        description: Iron ore 65% Fe blast furnace pellet, cfr Qingdao, $/dmt (MBIOI-PT)
+        currency: USD
+        uom: dmt
+        basis: CFR Qingdao
+        frequency: weekly
+        publish_weekday: fri
+        launched: 2012-04-06
+        source_refs: [FM-PL, FM-IO]
+        specs:
+          - effective_from: 2012-04-06
+            text: 65% Fe blast furnace pellet; Friday 6:30pm SGT (earlier when Friday is a holiday)
+            fe_pct: 65
+      - provider: fastmarkets
+        symbol: MB-IRO-0177
+        description: Pellet premium over 65% Fe fines, cfr China (MBIOI-PP)
+        currency: USD
+        uom: dmt
+        basis: CFR China, premium over 65% fines
+        frequency: weekly
+        allow_negative: true
+        specs:
+          - effective_from: null
+            text: Pellet premium over 65% Fe fines
+      - provider: platts
+        symbol: IOBFC04
+        description: 65% Fe blast furnace pellet premium CFR China
+        currency: USD
+        uom: dmt
+        basis: CFR China, premium
+        allow_negative: true
+        source_refs: [SPG-PEL]
+        specs:
+          - effective_from: null
+            text: 65% Fe BF pellet premium
+            fe_pct: 65
+
+  # --- 4 (P1) --------------------------------------------------------------------------
+  - code: pellet_dr_premium
+    rank: 4
+    p1: true
+    name_fa: پرمیوم گندله احیای مستقیم (DR)
+    name_en: DR-grade pellet premium
+    product: pellet
+    chain: false
+    note: Premiums (DRI feed), not outright prices; not used as the chain's pellet price.
+    instruments:
+      - provider: fastmarkets
+        symbol: MB-IRO-0186
+        primary: true
+        description: DR-grade pellet premium indicator, $/tonne
+        currency: USD
+        uom: t
+        basis: Premium over 65% Fe fines
+        frequency: weekly
+        publish_weekday: wed
+        launched: 2022-11-30
+        allow_negative: true
+        source_refs: [FM-PL, FM-IO]
+        specs:
+          - effective_from: 2022-11-30
+            text: DR-grade pellet premium indicator; Wednesday 4pm UK
+      - provider: fastmarkets
+        symbol: MB-IRO-0077
+        description: DR-grade pellet premium, quarterly contract
+        currency: USD
+        uom: t
+        basis: Quoted over MB-IRO-0009 (65% Fe Brazil-origin fines)
+        frequency: quarterly
+        allow_negative: true
+        specs:
+          - effective_from: null
+            text: "DR-grade pellet: Fe 67.5, Si 1.5, Al 0.5; quoted over MB-IRO-0009"
+            fe_pct: 67.5
+      - provider: platts
+        symbol: IODBP00
+        description: DR pellet premium (65% basis), monthly
+        currency: USD
+        uom: dmt
+        basis: Premium, 65% basis
+        frequency: monthly
+        allow_negative: true
+        source_refs: [SPG-DRP]
+        specs:
+          - effective_from: null
+            text: DR pellet premium, 65% basis (IODRP00 is the older 62% basis)
+
+  # --- 5 (P1) --------------------------------------------------------------------------
+  - code: scrap_hms8020_cfr_turkey
+    rank: 5
+    p1: true
+    name_fa: قراضه HMS 1&2 (80:20) CFR ترکیه
+    name_en: Scrap HMS 1&2 80:20 CFR Turkey
+    product: scrap
+    chain: true
+    instruments:
+      - provider: platts
+        symbol: TS01011
+        primary: true
+        description: HMS 1/2 80:20 CFR Turkey
+        currency: USD
+        uom: mt
+        basis: CFR Turkey
+        frequency: daily
+        source_refs: [SPG-HMS, SPG-HMS-KO]
+        specs:
+          - effective_from: null
+            text: HMS 1/2 80:20, ISRI 200-206; 4:30pm London
+      - provider: fastmarkets
+        symbol: MB-STE-0416
+        description: Scrap HMS 1&2 80:20, North Europe origin, cfr Turkey
+        currency: USD
+        uom: t
+        basis: CFR Turkey
+        frequency: daily
+        specs:
+          - effective_from: null
+            text: HMS 1&2 80:20, North Europe origin
+      - provider: fastmarkets
+        symbol: MB-STE-0417
+        description: Scrap HMS 1&2 80:20, US origin, cfr Turkey
+        currency: USD
+        uom: t
+        basis: CFR Turkey
+        frequency: daily
+        specs:
+          - effective_from: null
+            text: HMS 1&2 80:20, US origin
+
+  # --- 6 (P1) --------------------------------------------------------------------------
+  - code: billet_fob_iran
+    rank: 6
+    p1: true
+    name_fa: شمش صادراتی FOB بنادر ایران
+    name_en: Steel billet export FOB Iran
+    product: billet
+    chain: true
+    instruments:
+      - provider: fastmarkets
+        symbol: MB-STE-0782
+        primary: true
+        description: Steel billet export, fob ports Iran, $/tonne
+        currency: USD
+        uom: t
+        basis: FOB Iranian ports
+        frequency: weekly
+        publish_weekday: wed
+        launched: 2018-01-10
+        source_refs: [FM-PL, FM-FERR, FM-IRAN]
+        verify_note: >-
+          A May-2024 proposal sought a 10kt minimum and 4-8 weeks shipment; outcome not
+          verified (the Nov-2026 methodology still shows the old spec).
+        specs:
+          - effective_from: 2018-01-10
+            text: 3SP, 130-150mm, 1,000-3,000t, shipment up to 6 weeks; Wednesday 2-3pm London
+            notice_url: https://www.fastmarkets.com/uploads/2026/11/fm-mb-ferrous-metals-methodology-specifications-1.pdf
+      - provider: metal_expert
+        symbol: ME:BILLET_FOB_IRAN
+        code_public: false
+        description: Metal Expert weekly Iranian export billet FOB assessment
+        currency: USD
+        uom: t
+        basis: FOB Iran
+        frequency: weekly
+        verify: true
+        verify_note: >-
+          Metal Expert codes, export formats and terms are not public (its site blocks
+          automated clients). This symbol is a local identifier for manual entries with
+          evidence; the weekly assessment is known from secondary sources only.
+        specs:
+          - effective_from: null
+            text: Weekly Iranian export billet FOB assessment (spec to be confirmed with Metal Expert)
+
+  # --- 7 (P1) --------------------------------------------------------------------------
+  - code: billet_fob_black_sea
+    rank: 7
+    p1: true
+    name_fa: شمش FOB دریای سیاه
+    name_en: Billet FOB Black Sea
+    product: billet
+    chain: false
+    instruments:
+      - provider: platts
+        symbol: STBLB00
+        primary: true
+        aliases: [SB01233]
+        description: Billet FOB Black Sea (SBB code SB01233)
+        currency: USD
+        uom: mt
+        basis: FOB Black Sea
+        frequency: daily
+        source_refs: [SPG-BLB, SPG-BLB2]
+        specs:
+          - effective_from: null
+            text: 150x150, 12m, 5-20kt; netback from CFR Turkey (-$35/mt freight) when there is no FOB data
+            notice_url: https://www.spglobal.com/energy/en/pricing-benchmarks/our-methodology/subscriber-notes/111126-platts-to-update-billet-fob-black-sea-cfr-turkey-import-methodology-amp-specifications
+      - provider: fastmarkets
+        symbol: MB-STE-0558
+        description: Steel billet index export, fob Black Sea, CIS
+        currency: USD
+        uom: t
+        basis: FOB Black Sea
+        frequency: twice_weekly
+        verify: true
+        verify_note: The price list says twice weekly; the methodology says daily, 4pm London.
+        specs:
+          - effective_from: null
+            text: Billet index export, fob Black Sea, CIS
+
+  # --- 8 (P1) --------------------------------------------------------------------------
+  - code: billet_import_gcc
+    rank: 8
+    p1: true
+    name_fa: شمش وارداتی خلیج فارس (جبل‌علی و عربستان)
+    name_en: Billet import GCC (Jebel Ali, Saudi Arabia)
+    product: billet
+    chain: false
+    instruments:
+      - provider: fastmarkets
+        symbol: MB-STE-0122
+        primary: true
+        description: Steel billet import, cpt Jebel Ali, UAE
+        currency: USD
+        uom: t
+        basis: CPT Jebel Ali
+        frequency: weekly
+        specs:
+          - effective_from: null
+            text: Billet import, cpt Jebel Ali
+      - provider: fastmarkets
+        symbol: MB-STE-0940
+        description: Steel billet import, cfr Saudi Arabia
+        currency: USD
+        uom: t
+        basis: CFR Saudi Arabia
+        frequency: monthly
+        launched: 2025-09-29
+        specs:
+          - effective_from: 2025-09-29
+            text: Billet import, cfr Saudi Arabia
+
+  # --- 9 (P1) --------------------------------------------------------------------------
+  - code: billet_cfr_se_asia
+    rank: 9
+    p1: true
+    name_fa: شمش CFR جنوب شرق آسیا
+    name_en: Billet CFR Southeast Asia
+    product: billet
+    chain: false
+    instruments:
+      - provider: platts
+        symbol: SB01035
+        primary: true
+        description: Billet CFR Southeast Asia
+        currency: USD
+        uom: mt
+        basis: CFR Southeast Asia
+        frequency: daily
+        source_refs: [SPG-SEA]
+        specs:
+          - effective_from: null
+            text: Billet CFR Southeast Asia, dimension before the 2026-05-04 change
+          - effective_from: 2026-05-04
+            text: Dimension changed to 150x150 (break in series)
+            notice_url: https://www.spglobal.com/energy/en/pricing-benchmarks/our-methodology/subscriber-notes/050426-platts-updates-dimension-specification-of-steel-billet-cfr-southeast-asia-assessment
+      - provider: platts
+        symbol: SBMBC03
+        description: Billet CFR Southeast Asia, monthly average
+        currency: USD
+        uom: mt
+        basis: CFR Southeast Asia
+        frequency: monthly
+        calc_type: monthly_avg
+        source_refs: [SPG-SEA]
+        specs:
+          - effective_from: null
+            text: Monthly average of SB01035 (as published by Platts, not recomputed)
+      - provider: fastmarkets
+        symbol: MB-STE-0141
+        description: Steel billet import, cfr Manila
+        currency: USD
+        uom: t
+        basis: CFR Manila
+        frequency: twice_weekly
+        specs:
+          - effective_from: null
+            text: Billet import, cfr Manila
+      - provider: fastmarkets
+        symbol: MB-STE-0913
+        description: Steel billet import, cfr Indonesia
+        currency: USD
+        uom: t
+        basis: CFR Indonesia
+        frequency: twice_weekly
+        specs:
+          - effective_from: null
+            text: Billet import, cfr Indonesia
+
+  # --- 10 (P1) -------------------------------------------------------------------------
+  - code: rebar_fob_turkey
+    rank: 10
+    p1: true
+    name_fa: میلگرد FOB ترکیه
+    name_en: Rebar FOB Turkey
+    product: rebar
+    chain: true
+    instruments:
+      - provider: platts
+        symbol: STCBM00
+        primary: true
+        description: Rebar FOB Turkey (settles LME SRD)
+        currency: USD
+        uom: mt
+        basis: FOB Turkey
+        frequency: daily
+        source_refs: [SPG-RBT, LME-FER]
+        specs:
+          - effective_from: null
+            text: Rebar FOB Turkey
+      - provider: fastmarkets
+        symbol: MB-STE-0119
+        description: Steel reinforcing bar (rebar) export, fob main port Turkey
+        currency: USD
+        uom: t
+        basis: FOB main port Turkey
+        frequency: weekly
+        specs:
+          - effective_from: null
+            text: 12-32mm, 5-40kt
+
+  # --- 11 ------------------------------------------------------------------------------
+  - code: hrc_fob_china
+    rank: 11
+    name_fa: ورق گرم FOB چین
+    name_en: HRC FOB China
+    product: hrc
+    chain: true
+    instruments:
+      - provider: fastmarkets
+        symbol: MB-STE-0144
+        primary: true
+        description: Steel hot-rolled coil index export, fob main port China
+        currency: USD
+        uom: t
+        basis: FOB main port China
+        frequency: daily
+        specs:
+          - effective_from: null
+            text: HRC index export, fob main port China
+      - provider: platts
+        symbol: STHRZ02
+        description: HRC FOB China
+        currency: USD
+        uom: mt
+        basis: FOB China
+        source_refs: [SPG-2013]
+        verify_note: Seen in a 2013 notice snippet; the current Platts symbol is not verified.
+        specs:
+          - effective_from: null
+            text: HRC FOB China
+
+  # --- 12 ------------------------------------------------------------------------------
+  - code: hbi_cfr_asia
+    rank: 12
+    name_fa: آهن اسفنجی فشرده (HBI) CFR آسیا
+    name_en: Hot-briquetted iron CFR Asia
+    product: hbi
+    chain: true
+    instruments:
+      - provider: fastmarkets
+        symbol: MB-FE-0005
+        primary: true
+        description: Hot-briquetted iron, cfr Asia, $/tonne
+        currency: USD
+        uom: t
+        basis: CFR Asia
+        frequency: fortnightly
+        launched: 2023-06-01
+        source_refs: [FM-PL, FM-FERR]
+        specs:
+          - effective_from: 2023-06-01
+            text: 88-94% Fe, 10-30kt; every second week
+      - provider: fastmarkets
+        symbol: MB-FE-0004
+        description: Hot-briquetted iron, cfr Italy
+        currency: USD
+        uom: t
+        basis: CFR Italy
+        specs:
+          - effective_from: null
+            text: HBI cfr Italy
+      - provider: fastmarkets
+        symbol: MB-IRO-0023
+        description: DRI domestic, exw India, rupees/tonne (proxy)
+        currency: INR
+        uom: t
+        basis: EXW India
+        frequency: weekly
+        specs:
+          - effective_from: null
+            text: DRI domestic, exw India (INR)
+
+  # --- 13 ------------------------------------------------------------------------------
+  - code: slab_fob_iran
+    rank: 13
+    name_fa: اسلب صادراتی FOB ایران
+    name_en: Steel slab export FOB Iran
+    product: slab
+    chain: true
+    instruments:
+      - provider: fastmarkets
+        symbol: MB-STE-0781
+        primary: true
+        aliases: [MB-STS-0019]
+        description: Steel slab export, fob ports Iran, $/tonne
+        currency: USD
+        uom: t
+        basis: FOB Iranian ports
+        frequency: weekly
+        launched: 2018-01-10
+        verify: true
+        verify_note: >-
+          The methodology lists this assessment under MB-STS-0019 (kept as an alias);
+          confirm the code with Fastmarkets.
+        specs:
+          - effective_from: 2018-01-10
+            text: Slab export, fob ports Iran
+
+  # --- 14 ------------------------------------------------------------------------------
+  - code: slab_export_benchmarks
+    rank: 14
+    name_fa: اسلب، شاخص‌های صادراتی (دریای سیاه، جنوب شرق آسیا)
+    name_en: Slab export benchmarks
+    product: slab
+    chain: false
+    instruments:
+      - provider: fastmarkets
+        symbol: MB-STE-0016
+        primary: true
+        description: Steel slab export, fob Black Sea
+        currency: USD
+        uom: t
+        basis: FOB Black Sea
+        frequency: weekly
+        specs:
+          - effective_from: null
+            text: Slab fob Black Sea
+      - provider: fastmarkets
+        symbol: MB-STE-0140
+        description: Steel slab import, cfr Southeast Asia
+        currency: USD
+        uom: t
+        basis: CFR Southeast Asia
+        frequency: weekly
+        specs:
+          - effective_from: null
+            text: Slab cfr Southeast Asia
+      - provider: platts
+        symbol: SB01235
+        description: Slab CFR Southeast Asia (weekly)
+        currency: USD
+        uom: mt
+        basis: CFR Southeast Asia
+        frequency: weekly
+        source_refs: [SPG-SLAB]
+        specs:
+          - effective_from: null
+            text: Slab CFR Southeast Asia
+            notice_url: https://www.spglobal.com/energy/en/pricing-benchmarks/our-methodology/subscriber-notes/092525-platts-updates-location-specification-increases-frequency-of-steel-slab-cfr-southeast-asia-assessment
+      - provider: platts
+        symbol: SBOAM03
+        description: Slab CFR Southeast Asia, monthly average
+        currency: USD
+        uom: mt
+        basis: CFR Southeast Asia
+        frequency: monthly
+        calc_type: monthly_avg
+        source_refs: [SPG-SLABAVG]
+        specs:
+          - effective_from: null
+            text: Monthly average of SB01235 (as published; backfilled from Oct-2025)
+
+  # --- 15 ------------------------------------------------------------------------------
+  - code: billet_cfr_turkey
+    rank: 15
+    name_fa: شمش وارداتی CFR ترکیه
+    name_en: Billet import CFR Turkey
+    product: billet
+    chain: false
+    instruments:
+      - provider: platts
+        symbol: SB01040
+        primary: true
+        description: Billet CFR Turkey import
+        currency: USD
+        uom: mt
+        basis: CFR Turkey
+        frequency: weekly
+        source_refs: [SPG-BLB]
+        specs:
+          - effective_from: null
+            text: 150x150, 4-16 weeks, 5kt min, 3SP
+      - provider: fastmarkets
+        symbol: MB-STE-0116
+        description: Steel billet import, cfr main port Turkey
+        currency: USD
+        uom: t
+        basis: CFR main port Turkey
+        frequency: weekly
+        specs:
+          - effective_from: null
+            text: 120-150mm, 10-30kt
+
+  # --- 16 ------------------------------------------------------------------------------
+  - code: billet_fob_china
+    rank: 16
+    name_fa: شمش FOB چین
+    name_en: Billet FOB China
+    product: billet
+    chain: false
+    instruments:
+      - provider: platts
+        symbol: CBLCB00
+        primary: true
+        replaces: CBLCA00
+        description: Billet FOB China (FOB Jingtang)
+        currency: USD
+        uom: mt
+        basis: FOB Jingtang
+        frequency: daily
+        launched: 2025-02-03
+        source_refs: [SPG-CNB]
+        specs:
+          - effective_from: 2025-02-03
+            text: 3SP, 5kt, 150x150, FOB Jingtang (replaces CBLCA00, China billet reshape)
+            notice_url: https://www.spglobal.com/energy/en/pricing-benchmarks/our-methodology/subscriber-notes/020325-platts-reshapes-china-steel-billet-assessment-coverage-for-seaborne-market-feb-3
+      - provider: platts
+        symbol: CBLCB03
+        description: Billet FOB China, monthly average
+        currency: USD
+        uom: mt
+        basis: FOB Jingtang
+        frequency: monthly
+        calc_type: monthly_avg
+        launched: 2025-02-03
+        source_refs: [SPG-CNB]
+        verify_note: The suffix 03 is read as the monthly average (as for SBMBC03); confirm.
+        specs:
+          - effective_from: 2025-02-03
+            text: Monthly average of CBLCB00
+      - provider: platts
+        symbol: CBLCA00
+        status: discontinued
+        discontinued: 2025-02-03
+        description: China billet (old coverage), discontinued at the Feb-2025 reshape
+        currency: USD
+        uom: mt
+        basis: FOB China
+        frequency: daily
+        source_refs: [SPG-CNB]
+        specs:
+          - effective_from: null
+            text: Old China billet coverage; replaced by CBLCB00 from 2025-02-03
+      - provider: fastmarkets
+        symbol: MB-STE-0157
+        description: Steel billet domestic, exw Tangshan, yuan/tonne
+        currency: CNY
+        uom: t
+        basis: EXW Tangshan (domestic)
+        frequency: daily
+        verify: true
+        verify_note: VAT-inclusive domestic basis not verified for this symbol.
+        specs:
+          - effective_from: null
+            text: Billet domestic exw Tangshan
+
+  # --- 17 ------------------------------------------------------------------------------
+  - code: rebar_uae_saudi
+    rank: 17
+    name_fa: میلگرد امارات و عربستان
+    name_en: Rebar UAE and Saudi Arabia
+    product: rebar
+    chain: false
+    instruments:
+      - provider: fastmarkets
+        symbol: MB-STE-0127
+        primary: true
+        description: Rebar import, cpt Jebel Ali, UAE
+        currency: USD
+        uom: t
+        basis: CPT Jebel Ali
+        frequency: weekly
+        specs:
+          - effective_from: null
+            text: Rebar import, cpt Jebel Ali
+      - provider: fastmarkets
+        symbol: MB-STE-0126
+        description: Rebar domestic, exw UAE
+        currency: AED
+        uom: t
+        basis: EXW UAE (domestic)
+        frequency: weekly
+        specs:
+          - effective_from: null
+            text: Rebar domestic exw UAE (AED)
+      - provider: fastmarkets
+        symbol: MB-STE-0909
+        description: Rebar domestic, delivered Saudi Arabia
+        currency: SAR
+        uom: t
+        basis: Delivered Saudi Arabia (domestic)
+        frequency: weekly
+        specs:
+          - effective_from: null
+            text: Rebar domestic delivered Saudi Arabia (SAR)
+
+  # --- 18 ------------------------------------------------------------------------------
+  - code: flat_import_uae
+    rank: 18
+    name_fa: ورق وارداتی امارات (گرم، سرد، گالوانیزه)
+    name_en: Flat products import UAE (HRC, CRC, HDG)
+    product: hrc
+    chain: false
+    instruments:
+      - provider: fastmarkets
+        symbol: MB-STE-0125
+        primary: true
+        description: HRC import, cfr Jebel Ali
+        currency: USD
+        uom: t
+        basis: CFR Jebel Ali
+        frequency: weekly
+        specs:
+          - effective_from: null
+            text: HRC import cfr Jebel Ali
+      - provider: fastmarkets
+        symbol: MB-STE-0124
+        description: CRC import, cfr Jebel Ali
+        currency: USD
+        uom: t
+        basis: CFR Jebel Ali
+        frequency: weekly
+        specs:
+          - effective_from: null
+            text: CRC import cfr Jebel Ali
+      - provider: fastmarkets
+        symbol: MB-STE-0123
+        description: Hot-dip galvanized coil import, cfr Jebel Ali
+        currency: USD
+        uom: t
+        basis: CFR Jebel Ali
+        frequency: weekly
+        specs:
+          - effective_from: null
+            text: HDG import cfr Jebel Ali
+
+  # --- 19 ------------------------------------------------------------------------------
+  - code: long_other_benchmarks
+    rank: 19
+    name_fa: سایر محصولات طویل (مفتول، مقاطع، لوله)
+    name_en: Other long products (wire rod, sections, pipe)
+    product: wire_rod
+    chain: false
+    instruments:
+      - provider: fastmarkets
+        symbol: MB-STE-0017
+        primary: true
+        description: Wire rod export, fob Black Sea
+        currency: USD
+        uom: t
+        basis: FOB Black Sea
+        frequency: weekly
+        specs:
+          - effective_from: null
+            text: Wire rod fob Black Sea
+      - provider: fastmarkets
+        symbol: MB-STE-0120
+        description: Wire rod export, fob Turkey
+        currency: USD
+        uom: t
+        basis: FOB Turkey
+        frequency: weekly
+        specs:
+          - effective_from: null
+            text: Wire rod fob Turkey
+      - provider: fastmarkets
+        symbol: MB-STE-0920
+        description: Sections (light & medium) import, cfr Jebel Ali
+        currency: USD
+        uom: t
+        basis: CFR Jebel Ali
+        frequency: monthly
+        specs:
+          - effective_from: null
+            text: Light and medium sections import cfr Jebel Ali
+      - &me_linepipe
+        provider: fastmarkets
+        symbol: MB-STE-0818
+        description: Middle East linepipe / OCTG (see the Fastmarkets price list)
+        currency: USD
+        uom: t
+        basis: Middle East
+        frequency: monthly
+        verify: true
+        verify_note: >-
+          The price list groups MB-STE-0818...0822 and 0794...0798 as Middle East linepipe
+          and OCTG; the research does not give each symbol's description. Confirm.
+        specs:
+          - effective_from: null
+            text: Middle East linepipe / OCTG
+      - {<<: *me_linepipe, symbol: MB-STE-0819}
+      - {<<: *me_linepipe, symbol: MB-STE-0820}
+      - {<<: *me_linepipe, symbol: MB-STE-0821}
+      - {<<: *me_linepipe, symbol: MB-STE-0822}
+
+  # --- 20 ------------------------------------------------------------------------------
+  - code: scrap_uae_domestic
+    rank: 20
+    name_fa: قراضه داخلی امارات
+    name_en: Scrap domestic UAE
+    product: scrap
+    chain: false
+    instruments:
+      - provider: fastmarkets
+        symbol: MB-STE-0910
+        primary: true
+        description: Scrap HMS 1&2 80:20 index, domestic delivered UAE
+        currency: AED
+        uom: t
+        basis: Delivered UAE (domestic)
+        frequency: weekly
+        specs:
+          - effective_from: null
+            text: HMS 1&2 80:20 index, delivered UAE (AED)
+
+  # --- 21 ------------------------------------------------------------------------------
+  - code: iron_ore_grade_adjusters
+    rank: 21
+    name_fa: تعدیل‌کننده‌های عیار سنگ آهن
+    name_en: Iron ore grade adjusters
+    product: ore
+    chain: false
+    note: >-
+      Differentials for grade normalization (price at grade = index + (grade - index Fe) x
+      per-1% differential); spreads across a 62/61% break use FIOTB00 or VIU, never raw values.
+    instruments:
+      - provider: platts
+        symbol: IOMGD00
+        primary: true
+        description: Fe grade differential per 1% Fe (60-63.5% range)
+        currency: USD
+        uom: dmt
+        unit_text: USD/dmt per 1% Fe
+        basis: CFR China, differential
+        frequency: daily
+        allow_negative: true
+        source_refs: [SPG-IO61]
+        specs:
+          - effective_from: null
+            text: Differential per 1% Fe, 60-63.5% range
+      - provider: platts
+        symbol: FIOTB00
+        description: 61/62% Fe transitional basis spread (published through end-2027)
+        currency: USD
+        uom: dmt
+        basis: CFR China, spread
+        frequency: daily
+        allow_negative: true
+        source_refs: [SPG-FIOTB]
+        specs:
+          - effective_from: null
+            text: 61/62% Fe transitional basis spread supporting the IODEX migration
+            notice_url: https://www.spglobal.com/energy/en/pricing-benchmarks/our-methodology/subscriber-notes/101425-platts-to-publish-6162-fe-transitional-basis-spread-to-support-iodex-migration
+      - &fm_viu
+        provider: fastmarkets
+        symbol: MB-IRO-0018
+        description: Iron ore value-in-use (VIU) differential (Fe, SiO2, Al2O3 or P)
+        currency: USD
+        uom: dmt
+        unit_text: USD/dmt per unit
+        basis: CFR China, differential
+        frequency: daily
+        allow_negative: true
+        verify: true
+        verify_note: >-
+          The price list gives MB-IRO-0018...0021 and 0024 as the VIU differentials for Fe,
+          SiO2, Al2O3 and P; which symbol is which element is not in the research. Confirm.
+        specs:
+          - effective_from: null
+            text: Value-in-use differential
+      - {<<: *fm_viu, symbol: MB-IRO-0019}
+      - {<<: *fm_viu, symbol: MB-IRO-0020}
+      - {<<: *fm_viu, symbol: MB-IRO-0021}
+      - {<<: *fm_viu, symbol: MB-IRO-0024}
+
+  # --- 22 ------------------------------------------------------------------------------
+  - code: china_futures_settlements
+    rank: 22
+    name_fa: تسویه قراردادهای آتی چین (سنگ آهن، میلگرد، ورق گرم)
+    name_en: China futures settlements (DCE iron ore, SHFE rebar and HRC)
+    product: null
+    chain: false
+    note: >-
+      Market direction only. Entered manually from the exchange's daily settlement or a
+      licensed vendor's EOD file; the exchange websites are not harvested.
+    instruments:
+      - &exch
+        provider: exchange
+        symbol: "DCE:i"
+        primary: true
+        description: DCE iron ore futures daily settlement
+        currency: CNY
+        uom: t
+        basis: Exchange settlement (DCE)
+        frequency: daily
+        verify: true
+        verify_note: >-
+          The contract-month convention (e.g. the most active contract) must be fixed by the
+          owner before entering values; DCE data was not reachable during the research.
+        specs:
+          - effective_from: null
+            text: Daily settlement, contract-month convention to be fixed by the owner
+      - {<<: *exch, symbol: "SHFE:rb", primary: false, description: SHFE rebar futures daily settlement, basis: Exchange settlement (SHFE)}
+      - {<<: *exch, symbol: "SHFE:hc", primary: false, description: SHFE hot-rolled coil futures daily settlement, basis: Exchange settlement (SHFE)}
+
+  # --- 23 ------------------------------------------------------------------------------
+  - code: coking_coal_phcc_fob_aus
+    rank: 23
+    name_fa: زغال‌سنگ کک‌شو ممتاز FOB استرالیا
+    name_en: Premium hard coking coal FOB Australia
+    product: null
+    chain: false
+    note: BF cost driver (context; less relevant to the DRI-EAF route). Per wet metric tonne.
+    instruments:
+      - provider: platts
+        symbol: PLVHA00
+        primary: true
+        description: Premium low-vol hard coking coal FOB Australia
+        currency: USD
+        uom: wmt
+        basis: FOB Australia
+        frequency: daily
+        source_refs: [SPG-PLV]
+        specs:
+          - effective_from: null
+            text: Premium low-vol HCC
+      - provider: fastmarkets
+        symbol: MB-COA-0003
+        description: Premium hard coking coal, fob eastern Australian ports
+        currency: USD
+        uom: wmt
+        basis: FOB eastern Australian ports
+        frequency: daily
+        specs:
+          - effective_from: null
+            text: Premium hard coking coal (MB-COA-0005 is the cfr Jingtang equivalent)
+
+  # --- 24 ------------------------------------------------------------------------------
+  - code: fx_and_macro
+    rank: 24
+    name_fa: نرخ‌های ارز مرجع (یوان و لیر)
+    name_en: Reference exchange rates (CNY, TRY)
+    product: null
+    chain: false
+    note: >-
+      Conversion and context. The USD/AED peg is a configured constant, not an observation.
+    instruments:
+      - provider: fred
+        symbol: DEXCHUS
+        primary: true
+        description: Chinese Yuan Renminbi to U.S. Dollar Spot Exchange Rate (Fed H.10)
+        attribution: "Source: Board of Governors of the Federal Reserve System (US), Chinese Yuan Renminbi to U.S. Dollar Spot Exchange Rate [DEXCHUS], retrieved from FRED, Federal Reserve Bank of St. Louis (public domain, citation requested)"
+        currency: rate
+        unit_text: CNY per USD
+        basis: Noon buying rate, New York
+        frequency: daily
+        source_refs: [FRED-CNY]
+        specs:
+          - effective_from: null
+            text: CNY per 1 USD
+      - provider: ecb
+        symbol: EXR.D.CNY.EUR.SP00.A
+        aliases: [CNY]
+        description: ECB euro reference rate, Chinese yuan renminbi
+        currency: rate
+        unit_text: CNY per EUR
+        basis: ECB reference rate, about 16:00 CET
+        frequency: daily
+        source_refs: [ECB-CNY]
+        specs:
+          - effective_from: null
+            text: CNY per 1 EUR
+      - provider: ecb
+        symbol: EXR.D.TRY.EUR.SP00.A
+        aliases: [TRY]
+        description: ECB euro reference rate, Turkish lira
+        currency: rate
+        unit_text: TRY per EUR
+        basis: ECB reference rate, about 16:00 CET
+        frequency: daily
+        source_refs: [ECB-TRY]
+        specs:
+          - effective_from: null
+            text: TRY per 1 EUR
