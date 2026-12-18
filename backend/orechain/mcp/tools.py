@@ -18,6 +18,7 @@ from sqlalchemy import CheckConstraint, UniqueConstraint
 from sqlalchemy.orm import Session
 
 from orechain.api import routes_data
+from orechain.api import routes_quality
 from orechain.api.deps import v_enum, v_product, v_products, v_ym
 from orechain.api.routes_data import GRAINS, METHODS, REFS, SOURCES, UNITS, _range
 from orechain.core.db import get_sessionmaker
@@ -25,6 +26,8 @@ from orechain.mcp import sql as mcp_sql
 from orechain.metrics import balance as m_balance
 from orechain.metrics import codal as m_codal
 from orechain.metrics import common, fx, margins, overview, prices, ratios
+from orechain.metrics import provenance as m_provenance
+from orechain.metrics import quality as m_quality
 from orechain.models import Base
 from orechain.models.facts import PARSE_STATUSES
 
@@ -219,6 +222,16 @@ def _codal_letters(a: dict) -> list[dict]:
     st = v_enum(a.get("status"), PARSE_STATUSES, "وضعیت", "") or None
     with _session() as s:
         return m_codal.letters(s, a.get("ticker") or None, st)
+
+
+def _data_quality(a: dict) -> dict:
+    with _session() as s:
+        return m_quality.quality(s)
+
+
+def _provenance(a: dict) -> dict:
+    with _session() as s:
+        return routes_quality.provenance_query(s, **a)
 
 
 def _query(a: dict) -> dict:
@@ -432,6 +445,48 @@ TOOL_LIST: list[Tool] = [
          _codal_letters,
          {"ticker": {"type": "string", "description": "Codal ticker; omitted: all companies."},
           "status": _enum(PARSE_STATUSES, None, "Parse status filter; omitted: any status.")}),
+    Tool("get_data_quality", "Data quality: health, completeness, audit",
+         "How far the data can be trusted (same as /api/quality): per source (ime, codal, fx, "
+         "bazaar, global, national) status ok/warn/fail/empty, last date, last collector run "
+         "and issues (codes stale, gap, outlier, parser_drift, refetch_diff, rate_mismatch, "
+         "identity, unmapped, thin, cooldown, format, run_failed; Persian messages); "
+         "completeness (expected vs present months per IME benchmark product and Codal "
+         "company, trading days per FX series, missing months most recent first); Codal "
+         "backfill per ticker (resolved/expected months, queued/failed/needs_review letters, "
+         "company identity checked against Codal); and the latest audit result (checks "
+         "reparse, refetch, outliers, unmapped, thin, rate, identity, amendments, letters, "
+         "fx_refetch, fx_columns, fx_gap with counts and up to 10 sample rows), or null.",
+         _data_quality),
+    Tool("get_provenance", "Evidence behind one number",
+         "The evidence behind one dashboard number (same as /api/provenance): value, unit, "
+         "method (Persian), source, period and evidence — IME trades behind a price (20 "
+         "largest by value, total count), the Codal letter and parsed rows, the daily dollar "
+         "rates behind a monthly mean, manual price observations — or, for ratios and "
+         "margins, the components each with its own reference to query again. kind=price: "
+         "product, source, ym or day; fx: fx (free/nima), ym or day; codal: ticker, ym, "
+         "optional product and market; ratio: product, source, ym and ref or b; margin: "
+         "link, method, source, ym, optional metric. Persian error when there is no value.",
+         _provenance,
+         {"kind": _enum(m_provenance.KINDS, None, "What the number is."),
+          "product": {"type": "string", "description": "Product code (from get_catalog)."},
+          "source": SOURCE,
+          "ym": _month("Month of the value (or give day)."),
+          "day": {"type": "string", "description": "Day of the value, Jalali YYYY/MM/DD with "
+                  "Latin digits (price: ime, bazaar, global; fx)."},
+          "fx": _enum(m_provenance.FX_KINDS, "free", "Dollar series (kind=fx)."),
+          "ticker": {"type": "string", "description": "Codal ticker, e.g. فخوز (kind=codal)."},
+          "market": _enum(m_provenance.MARKETS, "domestic", "Sales market for a Codal product "
+                          "rate (kind=codal with product); blend = domestic and export."),
+          "ref": REF | {"description": "Reference billet (kind=ratio; give ref or b). One of: "
+                        + ", ".join(REFS) + "."},
+          "b": {"type": "string", "description": "Denominator product code (kind=ratio; give "
+                "ref or b)."},
+          "source_b": _enum(SOURCES, None, "Source of b's price; default: source."),
+          "link": {"type": "string", "description": "Chain link code (from get_catalog; "
+                   "kind=margin)."},
+          "method": METHOD,
+          "metric": _enum(m_provenance.METRICS, "margin", "Which margin value (kind=margin).")},
+         ("kind",)),
     Tool("describe_database", "Database tables and columns",
          "Tables and columns of the app's SQLite database (types, nullability, keys, "
          "allowed values) with notes on units and keys, for writing query_database "
