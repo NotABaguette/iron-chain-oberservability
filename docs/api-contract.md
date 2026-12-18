@@ -142,8 +142,7 @@ Shared between the backend API and the frontend. Change it here first, then in c
 ## Mobile: data quality, provenance, opportunities, game
 
 Added 2026-12-18 for the game-first iPhone app (`ios/`). Same conventions as above: under `/api`,
-session cookie, any logged-in user (viewers included; the game writes only the caller's own
-game rows), Persian text in `*_fa` fields, Jalali dates, Latin digits in JSON. Clients format
+session cookie, any logged-in user (viewers included), Persian text in `*_fa` fields, Jalali dates, Latin digits in JSON. Clients format
 numbers themselves from `value` + `unit`. Every enum below is closed: a client may show an
 unknown value as plain text but must not crash.
 
@@ -253,86 +252,75 @@ A `ProvRef` points at the evidence behind one number. Its fields are the query p
 - `spark` is the last 24 months of the item's key series (may be `null`).
 - Only fresh sources produce items; a stale source produces a `warnings` entry instead.
 
-### Game
+### Game (content only; the player's progress stays on the phone)
 
-Objects used below:
+Decided 2026-12-18 by the owner: everything a player does — answers, XP, streak, calls, badges,
+records, and their own trade/deal journal — is stored **in the app on the phone, not on the
+server**. The server keeps no per-user game or journal data and has no endpoint that records a play.
+It only generates each day's material from the data; the app grades answers, resolves calls and keeps
+score itself, by the rules at the end of this section. Requests carry nothing about the player (no
+level, no answers, no deals), so nothing about them reaches the server's logs either.
+
+Objects:
 
 ```text
-Profile = {"username", "xp", "level", "level_title_fa", "level_floor_xp", "next_level_xp" (null at the top),
-           "streak", "best_streak", "freezes", "played_today", "placement_done",
-           "skills": [{"area", "name_fa", "rating", "answered", "correct"}], "badges_count",
-           "league_points_week"}
-Mission = {"id": "brief"|"quiz3"|"call", "title_fa", "progress", "target", "xp", "done"}
 Card = {"id", "kind", "title_fa", "line_fa", "value" (number|null), "unit" (|null), "change_pct" (|null),
         "tone": "up"|"down"|"neutral"|"warn", "spark": {"x", "data", "unit"}|null,
         "extra": {} (kind-specific, e.g. mood: {"up": 9, "down": 4, "flat": 2}),
         "provenance": ProvRef|null, "opportunity_id": string|null}
-Question = {"id", "round": "placement"|"daily"|"boss", "skill", "difficulty": 1|2|3, "template",
-            "prompt_fa", "options": [{"key": "a", "label_fa"}], "time_limit_s",
-            "chart": {"x", "series": [{"key", "name_fa", "data"}], "unit"}|null}
-Prediction = {"id", "target", "name_fa", "horizon": "day"|"week", "period", "direction": "up"|"flat"|"down",
-              "stake": 1|2|3, "base_value"|null, "base_period", "status": "open"|"won"|"lost"|"void",
-              "result_value"|null, "change_pct"|null, "actual_direction"|null, "points"|null,
-              "made_at", "resolved_at"|null}
-Badge = {"code", "name_fa", "desc_fa", "icon" (SF Symbol name), "earned_at"|null}
-LevelUp = {"level", "title_fa"}
+Question = {"id", "skill", "difficulty": 1|2|3, "template", "concept", "prompt_fa",
+            "options": [{"key": "a", "label_fa"}], "time_limit_s",
+            "chart": {"x", "series": [{"key", "name_fa", "data"}], "unit"}|null,
+            "answer": {"choice": "b", "explanation_fa", "chart": {...}|null, "provenance": [ProvRef]}}
+Target = {"target", "name_fa", "horizon": "week"|"day", "unit", "unlock_level", "flat_band_pct",
+          "period", "base_period", "closes_at", "base_value"|null, "spark": {"x", "data", "unit"}}
 ```
 
-- Skill `area`: `prices`, `ratios`, `margins`, `companies`, `fx`. Ratings start at 1000 (the placement round moves them).
 - Card `kind`: `mood`, `mover`, `opportunity`, `fx`, `fact`, `warning`, `recap`.
-- Levels: 1 شاگرد بازار (0 XP), 2 کارآموز (100), 3 معامله‌گر (300), 4 تحلیل‌گر (600), 5 کارشناس زنجیره (1000), 6 استاد بازار (1500), then a level per 600 XP with the title of level 6.
-- Prediction targets: `billet_ime`, `rebar_ime` (horizon `week`: next week's average vs this week's average of IME benchmark trades; flat = within ±1%), `usd_free` (horizon `day`: the next TGJU close vs today's; flat = within ±0.3%); `hrc_ime` and `concentrate_ime` unlock at level 3. `period` is the target week (its Saturday) or day; `base_period` the week or day it is compared with. A call can be made or changed until `closes_at` (ISO time, UTC): the end of the base week or day, Tehran time. A period without data is `void` (stake returned). Chips: 6 per week across all calls.
-- XP: brief 20; correct answer 10 × difficulty + up to 5 speed bonus; making a call 5; a won call 10 × stake; all three missions done: bonus 30. XP never decreases. League points (weekly) = XP earned that week + 10 × stake per won call − 5 × stake per lost call.
-- Streak: a day counts when the brief is finished or at least one question is answered. Every 7th streak day earns a freeze (at most 2); one missed day uses a freeze instead of ending the streak.
+- Skill (`skill`): `prices`, `ratios`, `margins`, `companies`, `fx`.
+- `concept` names what the question tests, independent of the day (e.g. `ratios.vs_mean.rebar`), so the app can bring a missed concept back on a later day with new data. `id` is unique and stable for the day.
+- `answer` is in the payload so the app can grade offline. **The app must not show it, or anything derived from it, before the player has answered.** The question's own `chart` never gives the answer away.
+- Target: `period` is the period being predicted (a week = its Saturday, or a day); `base_period` the one it is compared with (this week / today); `closes_at` (ISO, UTC) the end of `base_period`, Tehran time, after which a call on it can no longer be made or changed; `base_value` the base period's value so far (provisional while the period runs). `billet_ime`, `rebar_ime`: horizon `week`, the average price of IME benchmark trades, flat band ±1%; `usd_free`: horizon `day`, the TGJU close, flat band ±0.3%; `hrc_ime`, `concentrate_ime`: horizon `week`, `unlock_level` 3.
 
-`GET /api/game/today?since=<ISO time>` →
+`GET /api/game/content?day=1405/09/27` (`day` optional: default today, Tehran; up to 30 days back for a missed day; a future day → 422) →
 ```json
 {
-  "day": "1405/09/27", "week": "1405/09/21", "now": "2026-12-18T19:00:00Z",
-  "profile": Profile, "missions": [Mission], "missions_bonus": {"xp": 30, "claimed": false},
-  "brief": {"done": false, "xp": 20, "cards": [Card]},
-  "quiz": {"round": "daily", "questions": [Question], "answered": {"<question id>": {"correct": true, "choice": "a", "correct_choice": "a"}}},
-  "boss": {"day": "1405/09/21", "done": false, "hp": 5, "questions": [Question]} or null,
-  "predictions": {"chips_left": 4, "chips_total": 6,
-                  "targets": [{"target": "billet_ime", "name_fa": "شمش (بورس کالا)", "horizon": "week",
-                               "period": "1405/09/28", "closes_at": "2026-12-18T20:29:59Z", "unit": "rial_per_ton",
-                               "base_value": 650000000, "base_period": "1405/09/21",
-                               "spark": {"x": [], "data": [], "unit": "rial_per_ton"},
-                               "mine": Prediction|null, "locked": false, "unlock_level": 1}],
-                  "recent": [Prediction]},
-  "league": {"period": "week", "rank": 2, "of": 3, "points": 140, "top": [LeaderRow]},
-  "notifications": [{"id": "pred-12", "kind": "prediction_resolved", "title_fa": "...", "body_fa": "...", "at": "2026-12-18T05:00:00Z"}],
+  "day": "1405/09/27", "week": "1405/09/21", "weekday": 6, "generated_at": "2026-12-18T19:00:00Z",
+  "data_as_of": {"ime": "1405/09/26", "fx": "1405/09/27", "codal": "1405/08"},
+  "brief": {"cards": [Card]},
+  "pool": [Question],
+  "placement": [Question],
+  "boss": [Question],
+  "targets": [Target],
+  "notifications": [{"id": "opp-cheap_vs_chain:rebar:1405/08", "kind": "top_opportunity", "title_fa": "...",
+                     "body_fa": "...", "at": "2026-12-18T15:30:00Z", "opportunity_id": "cheap_vs_chain:rebar:1405/08", "source": null}],
   "stale_sources": ["codal"]
 }
 ```
+- `weekday`: 0 = Saturday … 6 = Friday.
+- `brief.cards`: 5–7 cards (a `warning` card when a source is stale).
+- `pool`: the day's questions, up to 3 per skill area and difficulty that today's data supports (thin data → fewer). The app picks its daily 3 from it.
+- `placement`: 5 questions, one per skill area, difficulty 1–2 (the same every day of a week).
+- `boss`: 5 difficulty-3 questions for the whole week (generated from the week's Saturday; empty when the data cannot support them).
+- `notifications`: data-driven only — `top_opportunity` (an opportunity with score ≥ 80 that appeared in the last 3 days) and `data_warning` (a source turned stale). `?since=<ISO>` returns only newer ones. Everything about the player (a call resolved, a level reached, a badge) is decided and notified by the app.
+- The same `day` gives the same content until the data changes (a new collection can add or change questions); the app keeps the first content it fetched for a day, so ids stay stable for that day's play.
 
-- `quiz.round` is `placement` (5 questions, one per skill area) until the placement round is done, then `daily` (3 questions, at the user's level; the weakest skill comes up more often; a missed concept returns 2–3 days later).
-- `boss` is set from Saturday on for that week (5 questions of difficulty 3, 2× XP, no `chart`); `hp` = boss questions not yet answered correctly.
-- `notifications` are those newer than `since` (all of today's without it). `kind`: `prediction_resolved`, `top_opportunity` (a new item with score ≥ 80), `data_warning`, `level_up`, `badge`. They are for local notifications on the phone (no push yet).
-- `questions` never carry the answer. `chart` is shown with the question only when it does not give the answer away.
-
-`POST /api/game/brief` `{"day": "1405/09/27"}` → `{"xp": 20, "profile": Profile, "missions": [Mission], "level_up": LevelUp|null, "badges": [Badge]}`. Repeating it gives `xp: 0`.
-
-`POST /api/game/answer` `{"question_id": "...", "choice": "a", "ms": 5400}` →
+`GET /api/game/outcomes?from=1405/07/01` (`from` optional: default 12 weeks back, at most 1 year) →
 ```json
-{"question_id": "...", "correct": false, "correct_choice": "b", "explanation_fa": "...",
- "chart": {"x": [], "series": [], "unit": "ratio"}, "provenance": [ProvRef],
- "xp": 0, "speed_bonus": 0, "skill": {"area": "ratios", "rating_before": 1000, "rating_after": 988},
- "profile": Profile, "missions": [Mission], "level_up": null, "badges": []}
+{"targets": [{"target": "billet_ime", "horizon": "week", "unit": "rial_per_ton",
+              "values": [{"period": "1405/09/14", "value": 640000000, "n": 23, "final": true},
+                         {"period": "1405/09/21", "value": 652000000, "n": 11, "final": false}]}]}
 ```
-404 for an unknown question or one of another day (expired); 409 when already answered; 422 for a choice not among the options. `ms` is the time from showing the question; answers after `time_limit_s` count but get no speed bonus.
+`n` is the number of trades (week) or 1 (day); `final` is true once the period has ended (Tehran time). A period without data is absent.
 
-`POST /api/game/predict` `{"target": "billet_ime", "direction": "up", "stake": 2}` → `{"prediction": Prediction, "chips_left": 2, "profile": Profile, "missions": [Mission]}`. 409 after `closes_at`; 422 for a locked target, a bad direction or not enough chips.
+Rules the app applies (all on the phone):
 
-`GET /api/game/profile` →
-```json
-{"profile": Profile, "badges": [Badge],
- "skill_history": [{"day": "1405/09/20", "area": "ratios", "rating": 1012}],
- "forecast": {"made": 12, "won": 7, "lost": 4, "void": 1, "hit_rate": 0.636,
-              "baseline_hit_rate": 0.45, "beats_baseline": true, "best_run": 4},
- "records": {"best_streak": 9, "perfect_rounds": 2, "bosses_beaten": 1},
- "history": [{"day": "1405/09/20", "xp": 45}]}
-```
-`baseline_hit_rate` is how often "flat" would have been right on the same resolved calls.
-
-`GET /api/game/leaderboard?period=week|all` → `{"period": "week", "week": "1405/09/21", "rows": [LeaderRow]}` with `LeaderRow = {"rank", "username", "points", "xp", "level", "streak", "me"}` (`points` = league points for `week`, XP for `all`).
+- **Daily loop** (Tehran day): the brief (20 XP), 3 questions, the call. Missions `brief`, `quiz3` (3 questions answered), `call` (at least one call made); all three: 30 XP bonus.
+- **Questions:** 10 × difficulty XP for a correct answer + a speed bonus of up to 5 (`ceil(5 × time left ÷ time_limit_s)`); 0 XP when wrong or after the time limit. Difficulty unlocks with level: levels 1–2 → 1; 3–4 → up to 2; 5+ → up to 3. The weakest skill comes up more often; a missed `concept` returns 2–3 days later. Placement (5 questions) until done, before the first daily round. Boss: from Saturday, once a week, 5 questions, 2× XP, `hp` = boss questions not yet answered correctly.
+- **Skill rating** per area, Elo-style, starts at 1000 (question rating 900 / 1100 / 1300 for difficulty 1 / 2 / 3; K = 32, 64 in placement).
+- **Levels:** 1 شاگرد بازار (0 XP), 2 کارآموز (100), 3 معامله‌گر (300), 4 تحلیل‌گر (600), 5 کارشناس زنجیره (1000), 6 استاد بازار (1500), then a level per 600 XP with the title of level 6. XP never decreases.
+- **Streak:** a day counts when the brief is finished or at least one question is answered. Every 7th streak day earns a freeze (at most 2); one missed day uses a freeze instead of ending the streak.
+- **Calls:** up / flat / down with a stake of 1–3 chips from 6 per week (across all targets); editable until `closes_at`; 5 XP for making a call. Resolved from `/api/game/outcomes` once both `period` and `base_period` are final: `change_pct` = value(period) ÷ value(base_period) − 1; the actual direction is flat within ±`flat_band_pct`; a won call scores 10 × stake XP and points, a lost one −5 × stake points (XP never goes down); a period without data → `void`, stake returned.
+- **Forecast skill:** hit rate of resolved calls vs the naive "always flat" baseline on the same calls ("did you beat doing nothing?").
+- **Badges** (codes): `streak_7`, `streak_30`, `streak_100`, `perfect_round` (3/3), `calls_5_in_row`, `all_skills` (every skill area answered), `boss_slayer`, `deal_hunter` (5 opportunity details opened), `first_call`.
+- **Trade journal** (the owner's own deals): kept only on the phone. To compare a deal with the market, the app uses the price series it downloads anyway (`/api/series/prices`, whole ranges); it never sends a deal's details to the server.

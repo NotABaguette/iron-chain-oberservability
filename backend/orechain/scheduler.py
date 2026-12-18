@@ -10,6 +10,8 @@ time, by calling the existing collector functions in-process:
                                                      orechain.collectors.codal_search:run,
                                                      orechain.parsers.codal:run
     map    re-apply mapping rules                    orechain.mapping.apply:run
+    audit  data audit (read-only; re-fetches a few   orechain.audit:run
+           recent IME windows and 30 TGJU days)
 
 Times are Tehran local time (Asia/Tehran; Iran has had no DST since 2022). A job is
 due when its most recent slot has passed and the job has not been attempted since
@@ -34,7 +36,7 @@ ends the loop, even mid-job, removes the lock and exits 0.
 
 Configuration (environment or ``.env``; times ``HH:MM`` comma separated):
 
-    ORECHAIN_SCHED_JOBS=fx,ime,codal,map          enabled jobs for the loop
+    ORECHAIN_SCHED_JOBS=fx,ime,codal,map,audit    enabled jobs for the loop
     ORECHAIN_SCHED_TICK_SECONDS=60
     ORECHAIN_SCHED_FX_TIMES=09:30,13:30,17:30
     ORECHAIN_SCHED_IME_TIMES=19:00
@@ -43,6 +45,8 @@ Configuration (environment or ``.env``; times ``HH:MM`` comma separated):
     ORECHAIN_SCHED_IME_CATS=                      blank = collector default (1-1,1-49,1-97)
     ORECHAIN_SCHED_CODAL_TIMES=08:30,20:30
     ORECHAIN_SCHED_MAP_TIMES=22:00
+    ORECHAIN_SCHED_AUDIT_TIMES=23:00
+    ORECHAIN_SCHED_AUDIT_REFETCH=5                IME windows to re-fetch (0 = no network)
 """
 from __future__ import annotations
 
@@ -85,7 +89,7 @@ def _tehran(key: str = "Asia/Tehran") -> tzinfo:
 
 
 TEHRAN = _tehran()
-JOB_ORDER = ("fx", "ime", "codal", "map")
+JOB_ORDER = ("fx", "ime", "codal", "map", "audit")
 _DAY_NAMES = {"mon": 0, "tue": 1, "wed": 2, "thu": 3, "fri": 4, "sat": 5, "sun": 6}
 LOOKBACK_DAYS_FOR_SLOTS = 8
 
@@ -108,6 +112,7 @@ class SchedulerConfig:
     tick_seconds: int = 60
     ime_lookback_days: int = 7
     ime_cats: tuple[str, ...] | None = None
+    audit_refetch: int = 5
     data_dir: Path = field(default_factory=lambda: get_settings().data_dir)
 
     @property
@@ -163,6 +168,7 @@ def load_config(env: dict[str, str] | None = None, data_dir: Path | None = None,
         "codal": Job("codal", parse_times(get("CODAL_TIMES", "08:30,20:30")),
                      collectors=("codal_search", "codal_parse")),
         "map": Job("map", parse_times(get("MAP_TIMES", "22:00")), after=("ime", "codal")),
+        "audit": Job("audit", parse_times(get("AUDIT_TIMES", "23:00"))),
     }
     enabled = tuple(j.strip() for j in get("JOBS", ",".join(JOB_ORDER)).split(",") if j.strip())
     unknown = [j for j in enabled if j not in jobs]
@@ -175,6 +181,7 @@ def load_config(env: dict[str, str] | None = None, data_dir: Path | None = None,
         tick_seconds=max(5, int(get("TICK_SECONDS", "60"))),
         ime_lookback_days=max(1, int(get("IME_LOOKBACK_DAYS", "7"))),
         ime_cats=tuple(c.strip() for c in cats.split(",") if c.strip()) or None,
+        audit_refetch=max(0, int(get("AUDIT_REFETCH", "5"))),
         data_dir=data_dir or get_settings().data_dir,
     )
 
@@ -326,8 +333,13 @@ def _job_map(cfg: SchedulerConfig, now: datetime) -> int | None:
     return apply.run(argparse.Namespace(source=None))
 
 
+def _job_audit(cfg: SchedulerConfig, now: datetime) -> int | None:
+    from orechain import audit
+    return audit.run(argparse.Namespace(source=None, refetch=cfg.audit_refetch))
+
+
 RUNNERS: dict[str, Runner] = {"fx": _job_fx, "ime": _job_ime, "codal": _job_codal,
-                              "map": _job_map}
+                              "map": _job_map, "audit": _job_audit}
 
 
 class StopRequested(BaseException):

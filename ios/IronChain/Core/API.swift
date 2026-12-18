@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 
 /// A GET request against /api. Query values that are nil or empty are dropped, like qs() in
 /// frontend/src/api/client.ts; lists are joined with commas.
@@ -102,6 +105,27 @@ enum API {
         }
     }
 
+    /// The server's Persian «detail» for an error response. FastAPI validation errors carry a list
+    /// (`[{"msg": ...}]`); anything unreadable falls back to a Persian message for the status.
+    static func errorDetail(_ data: Data, status: Int) -> String {
+        if let b = try? JSONDecoder().decode(APIErrorBody.self, from: data), !b.detail.isEmpty { return b.detail }
+        if let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+            if let list = obj["detail"] as? [[String: Any]], let msg = list.first?["msg"] as? String, !msg.isEmpty {
+                return "ورودی نامعتبر است (" + msg + ")"
+            }
+            if let msg = obj["message"] as? String, !msg.isEmpty { return msg }
+        }
+        switch status {
+        case 401: return "ابتدا وارد شوید."
+        case 403: return "دسترسی به این بخش را ندارید."
+        case 404: return "پیدا نشد."
+        case 409: return "این کار قبلاً انجام شده یا مهلتش تمام شده است."
+        case 422: return "ورودی نامعتبر است."
+        case 500...: return "خطای سرور (" + Fmt.faDigits(status) + ")"
+        default: return "خطا (" + Fmt.faDigits(status) + ")"
+        }
+    }
+
     /// Normalises what the user typed: adds https:// when no scheme, drops trailing "/" and "/api".
     static func normalizeServer(_ raw: String) -> URL? {
         var s = raw.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -180,7 +204,9 @@ final class LiveClient: @unchecked Sendable {
         cfg.urlCache = nil
         cfg.requestCachePolicy = .reloadIgnoringLocalCacheData
         cfg.timeoutIntervalForRequest = 25
+        #if !os(Linux)
         cfg.waitsForConnectivity = false
+        #endif
         session = URLSession(configuration: cfg)
         keychainAccount = "session:" + base.absoluteString
     }
@@ -234,8 +260,7 @@ final class LiveClient: @unchecked Sendable {
         guard let http = resp as? HTTPURLResponse else { throw APIError.offline("پاسخ نامعتبر از سرور") }
         absorbCookies(http, url: url)
         guard (200..<300).contains(http.statusCode) else {
-            let detail = (try? JSONDecoder().decode(APIErrorBody.self, from: data))?.detail
-                ?? HTTPURLResponse.localizedString(forStatusCode: http.statusCode)
+            let detail = API.errorDetail(data, status: http.statusCode)
             if http.statusCode == 401 && hadSession && path != "/login" {
                 sessionCookie = nil
                 onUnauthorized?()
@@ -265,6 +290,14 @@ final class LiveClient: @unchecked Sendable {
             }
             throw err
         }
+    }
+
+    /// POST with a JSON body, decoding the JSON answer. Never cached; 401 signs out (see send),
+    /// 404 / 409 / 422 throw APIError.http with the server's Persian «detail».
+    func post<T: Decodable, B: Encodable>(_ path: String, body: B, as type: T.Type = T.self) async throws -> T {
+        let data = try JSONEncoder().encode(body)
+        let out = try await send("POST", path: path, body: data)
+        return try API.decode(T.self, from: out)
     }
 
     // MARK: session

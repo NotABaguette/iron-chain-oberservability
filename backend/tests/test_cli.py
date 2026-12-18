@@ -33,3 +33,14 @@ def test_user_add_and_list(db_engine, monkeypatch, capsys):
     capsys.readouterr()
     assert main(["user", "list"]) == 0
     assert "ali\teditor\tactive" in capsys.readouterr().out
+
+
+def test_parser_audit():
+    import pytest
+    p = build_parser()
+    a = p.parse_args(["audit"])
+    assert (a.source, a.refetch) == (None, 5)
+    a = p.parse_args(["audit", "--source", "fx", "--refetch", "0"])
+    assert (a.source, a.refetch) == ("fx", 0)
+    with pytest.raises(SystemExit):
+        p.parse_args(["audit", "--source", "bazaar"])

@@ -1,0 +1,63 @@
+{
+ "kind": "codal",
+ "title_fa": "نرخ فروش شمش فولاد خوزستان، آبان ۱۴۰۵",
+ "value": 821402507,
+ "unit": "rial_per_ton",
+ "method_fa": "مبلغ فروش داخلی ÷ مقدار فروش داخلی در گزارش فعالیت ماهانه (اصلاحیه جایگزین نامه اول شده است)",
+ "source": {
+  "code": "codal",
+  "name_fa": "کدال",
+  "url": "https://www.codal.ir/Reports/MonthlyActivity.aspx?LetterSerial=MOCK1643680"
+ },
+ "period": {
+  "ym": "1405/08",
+  "from": "1405/08/01",
+  "to": "1405/08/30",
+  "day": null
+ },
+ "updated_at": "2026-12-06T02:00:00Z",
+ "evidence": {
+  "type": "codal_letter",
+  "tracing_no": 1643680,
+  "title": "گزارش فعالیت ماهانه دوره ۱ ماهه منتهی به 1405/08/30 (اصلاحیه)",
+  "publish_dt": "1405/09/04 13:38:49",
+  "url": "https://www.codal.ir/Reports/MonthlyActivity.aspx?LetterSerial=MOCK1643680",
+  "is_amendment": true,
+  "rows": [
+   {
+    "raw_name": "بلوم، بیلت",
+    "product": "billet",
+    "market": "domestic",
+    "sales_qty": 126117,
+    "amount": 103592820,
+    "rate": 821402507,
+    "check_note": "مبلغ ÷ مقدار با نرخ نامه یکی است"
+   },
+   {
+    "raw_name": "بلوم، بیلت",
+    "product": "billet",
+    "market": "export",
+    "sales_qty": 17145,
+    "amount": 12915645,
+    "rate": 753318460,
+    "check_note": null
+   },
+   {
+    "raw_name": "اسلب",
+    "product": "slab",
+    "market": "domestic",
+    "sales_qty": 52385,
+    "amount": 49352000,
+    "rate": 942100000,
+    "check_note": null
+   }
+  ]
+ },
+ "components": [],
+ "links": [
+  {
+   "label_fa": "نامه در کدال",
+   "url": "https://www.codal.ir/Reports/MonthlyActivity.aspx?LetterSerial=MOCK1643680"
+  }
+ ]
+}

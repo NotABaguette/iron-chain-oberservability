@@ -1,0 +1,374 @@
+{
+ "profile": {
+  "username": "demo",
+  "xp": 248,
+  "level": 2,
+  "level_title_fa": "کارآموز",
+  "level_floor_xp": 100,
+  "next_level_xp": 300,
+  "streak": 6,
+  "best_streak": 9,
+  "freezes": 1,
+  "played_today": false,
+  "placement_done": true,
+  "skills": [
+   {
+    "area": "prices",
+    "name_fa": "قیمت‌ها",
+    "rating": 1064,
+    "answered": 14,
+    "correct": 10
+   },
+   {
+    "area": "ratios",
+    "name_fa": "نسبت‌ها",
+    "rating": 1012,
+    "answered": 11,
+    "correct": 7
+   },
+   {
+    "area": "margins",
+    "name_fa": "حاشیه‌ها",
+    "rating": 968,
+    "answered": 9,
+    "correct": 4
+   },
+   {
+    "area": "companies",
+    "name_fa": "شرکت‌ها",
+    "rating": 1003,
+    "answered": 7,
+    "correct": 4
+   },
+   {
+    "area": "fx",
+    "name_fa": "دلار",
+    "rating": 1041,
+    "answered": 8,
+    "correct": 6
+   }
+  ],
+  "badges_count": 6,
+  "league_points_week": 140
+ },
+ "badges": [
+  {
+   "code": "first_brief",
+   "name_fa": "اولین خلاصه",
+   "desc_fa": "خلاصه ۶۰ ثانیه‌ای را تا آخر دیدی.",
+   "icon": "book.pages.fill",
+   "earned_at": "2026-11-18T05:12:00Z"
+  },
+  {
+   "code": "placement",
+   "name_fa": "تعیین سطح",
+   "desc_fa": "آزمون تعیین سطح را تمام کردی.",
+   "icon": "scope",
+   "earned_at": "2026-11-18T05:16:00Z"
+  },
+  {
+   "code": "streak_3",
+   "name_fa": "سه روز پیاپی",
+   "desc_fa": "سه روز پشت سر هم بازی کردی.",
+   "icon": "flame",
+   "earned_at": "2026-11-20T06:02:00Z"
+  },
+  {
+   "code": "first_call",
+   "name_fa": "اولین پیش‌بینی",
+   "desc_fa": "اولین پیش‌بینی هفته را ثبت کردی.",
+   "icon": "chart.line.uptrend.xyaxis",
+   "earned_at": "2026-11-21T07:40:00Z"
+  },
+  {
+   "code": "perfect_round",
+   "name_fa": "دور بی‌نقص",
+   "desc_fa": "به هر سه سؤال یک روز درست جواب دادی.",
+   "icon": "star.circle.fill",
+   "earned_at": "2026-11-24T05:30:00Z"
+  },
+  {
+   "code": "boss_slayer",
+   "name_fa": "غول‌کش",
+   "desc_fa": "غول هفته را بدون از دست دادن جان شکست دادی.",
+   "icon": "shield.lefthalf.filled",
+   "earned_at": "2026-11-27T17:05:00Z"
+  },
+  {
+   "code": "streak_7",
+   "name_fa": "هفت روز پیاپی",
+   "desc_fa": "یک هفته کامل هر روز بازی کن.",
+   "icon": "flame.fill",
+   "earned_at": null
+  },
+  {
+   "code": "sharp_caller",
+   "name_fa": "پیش‌بین تیزبین",
+   "desc_fa": "پنج پیش‌بینی پشت سر هم درست.",
+   "icon": "target",
+   "earned_at": null
+  },
+  {
+   "code": "deal_hunter",
+   "name_fa": "شکارچی فرصت",
+   "desc_fa": "ده فرصت را با منبع‌شان بررسی کن.",
+   "icon": "binoculars.fill",
+   "earned_at": null
+  },
+  {
+   "code": "streak_30",
+   "name_fa": "یک ماه پیاپی",
+   "desc_fa": "سی روز پشت سر هم بازی کن.",
+   "icon": "crown.fill",
+   "earned_at": null
+  },
+  {
+   "code": "level_5",
+   "name_fa": "کارشناس زنجیره",
+   "desc_fa": "به سطح ۵ برس.",
+   "icon": "medal.fill",
+   "earned_at": null
+  },
+  {
+   "code": "boss_3",
+   "name_fa": "شکارچی غول",
+   "desc_fa": "سه غول هفته را شکست بده.",
+   "icon": "trophy.fill",
+   "earned_at": null
+  }
+ ],
+ "skill_history": [
+  {
+   "day": "1405/08/27",
+   "area": "prices",
+   "rating": 1000
+  },
+  {
+   "day": "1405/09/01",
+   "area": "prices",
+   "rating": 1012
+  },
+  {
+   "day": "1405/09/04",
+   "area": "prices",
+   "rating": 1030
+  },
+  {
+   "day": "1405/09/07",
+   "area": "prices",
+   "rating": 1024
+  },
+  {
+   "day": "1405/09/09",
+   "area": "prices",
+   "rating": 1041
+  },
+  {
+   "day": "1405/09/12",
+   "area": "prices",
+   "rating": 1052
+  },
+  {
+   "day": "1405/09/14",
+   "area": "prices",
+   "rating": 1064
+  },
+  {
+   "day": "1405/08/27",
+   "area": "ratios",
+   "rating": 1000
+  },
+  {
+   "day": "1405/09/01",
+   "area": "ratios",
+   "rating": 992
+  },
+  {
+   "day": "1405/09/04",
+   "area": "ratios",
+   "rating": 1004
+  },
+  {
+   "day": "1405/09/07",
+   "area": "ratios",
+   "rating": 990
+  },
+  {
+   "day": "1405/09/09",
+   "area": "ratios",
+   "rating": 1003
+  },
+  {
+   "day": "1405/09/12",
+   "area": "ratios",
+   "rating": 1012
+  },
+  {
+   "day": "1405/09/14",
+   "area": "ratios",
+   "rating": 1012
+  },
+  {
+   "day": "1405/08/27",
+   "area": "margins",
+   "rating": 1000
+  },
+  {
+   "day": "1405/09/01",
+   "area": "margins",
+   "rating": 1004
+  },
+  {
+   "day": "1405/09/04",
+   "area": "margins",
+   "rating": 989
+  },
+  {
+   "day": "1405/09/07",
+   "area": "margins",
+   "rating": 975
+  },
+  {
+   "day": "1405/09/09",
+   "area": "margins",
+   "rating": 980
+  },
+  {
+   "day": "1405/09/12",
+   "area": "margins",
+   "rating": 962
+  },
+  {
+   "day": "1405/09/14",
+   "area": "margins",
+   "rating": 968
+  },
+  {
+   "day": "1405/08/27",
+   "area": "companies",
+   "rating": 1000
+  },
+  {
+   "day": "1405/09/01",
+   "area": "companies",
+   "rating": 1010
+  },
+  {
+   "day": "1405/09/04",
+   "area": "companies",
+   "rating": 1002
+  },
+  {
+   "day": "1405/09/07",
+   "area": "companies",
+   "rating": 995
+  },
+  {
+   "day": "1405/09/09",
+   "area": "companies",
+   "rating": 1008
+  },
+  {
+   "day": "1405/09/12",
+   "area": "companies",
+   "rating": 1003
+  },
+  {
+   "day": "1405/09/14",
+   "area": "companies",
+   "rating": 1003
+  },
+  {
+   "day": "1405/08/27",
+   "area": "fx",
+   "rating": 1000
+  },
+  {
+   "day": "1405/09/01",
+   "area": "fx",
+   "rating": 1015
+  },
+  {
+   "day": "1405/09/04",
+   "area": "fx",
+   "rating": 1022
+  },
+  {
+   "day": "1405/09/07",
+   "area": "fx",
+   "rating": 1018
+  },
+  {
+   "day": "1405/09/09",
+   "area": "fx",
+   "rating": 1030
+  },
+  {
+   "day": "1405/09/12",
+   "area": "fx",
+   "rating": 1035
+  },
+  {
+   "day": "1405/09/14",
+   "area": "fx",
+   "rating": 1041
+  }
+ ],
+ "forecast": {
+  "made": 12,
+  "won": 7,
+  "lost": 4,
+  "void": 1,
+  "hit_rate": 0.636,
+  "baseline_hit_rate": 0.45,
+  "beats_baseline": true,
+  "best_run": 4
+ },
+ "records": {
+  "best_streak": 9,
+  "perfect_rounds": 2,
+  "bosses_beaten": 1
+ },
+ "history": [
+  {
+   "day": "1405/09/01",
+   "xp": 35
+  },
+  {
+   "day": "1405/09/02",
+   "xp": 50
+  },
+  {
+   "day": "1405/09/04",
+   "xp": 45
+  },
+  {
+   "day": "1405/09/05",
+   "xp": 30
+  },
+  {
+   "day": "1405/09/06",
+   "xp": 60
+  },
+  {
+   "day": "1405/09/07",
+   "xp": 25
+  },
+  {
+   "day": "1405/09/10",
+   "xp": 40
+  },
+  {
+   "day": "1405/09/11",
+   "xp": 55
+  },
+  {
+   "day": "1405/09/12",
+   "xp": 30
+  },
+  {
+   "day": "1405/09/13",
+   "xp": 20
+  }
+ ]
+}

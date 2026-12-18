@@ -1,0 +1,13 @@
+{
+ "detail": [
+  {
+   "type": "missing",
+   "loc": [
+    "body",
+    "choice"
+   ],
+   "msg": "Field required",
+   "input": {}
+  }
+ ]
+}

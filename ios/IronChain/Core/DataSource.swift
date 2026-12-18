@@ -26,6 +26,31 @@ protocol DataSource: AnyObject {
     func adminPrices(source: String, product: String?) async throws -> Loaded<[ManualPrice]>
     func adminCollectorRuns(limit: Int) async throws -> Loaded<[CollectorRun]>
     func adminUsers() async throws -> Loaded<[AdminUser]>
+    // Game, opportunities, data quality and provenance (docs/api-contract.md, "Mobile").
+    func gameToday(since: String?) async throws -> Loaded<GameToday>
+    func gameBrief(day: String) async throws -> BriefResult
+    func gameAnswer(questionID: String, choice: String, ms: Int) async throws -> AnswerResult
+    func gamePredict(target: String, direction: String, stake: Int) async throws -> PredictResult
+    func gameProfile() async throws -> Loaded<GameProfileResponse>
+    func leaderboard(period: String) async throws -> Loaded<LeaderboardResponse>
+    func opportunities(family: String?, limit: Int) async throws -> Loaded<OpportunitiesResponse>
+    func quality() async throws -> Loaded<QualityResponse>
+    func provenance(_ ref: ProvRef) async throws -> Loaded<Provenance>
+}
+
+/// Request bodies of the game POSTs.
+enum GameBody {
+    struct Brief: Encodable { let day: String }
+    struct Answer: Encodable {
+        let question_id: String
+        let choice: String
+        let ms: Int
+    }
+    struct Predict: Encodable {
+        let target: String
+        let direction: String
+        let stake: Int
+    }
 }
 
 final class LiveDataSource: DataSource {
@@ -99,4 +124,38 @@ final class LiveDataSource: DataSource {
         try await client.get(Endpoint("/admin/collector-runs", ["limit": String(limit)]))
     }
     func adminUsers() async throws -> Loaded<[AdminUser]> { try await client.get(Endpoint("/admin/users")) }
+
+    // MARK: game & mobile
+
+    func gameToday(since: String?) async throws -> Loaded<GameToday> {
+        try await client.get(Endpoint("/game/today", ["since": since]))
+    }
+
+    func gameBrief(day: String) async throws -> BriefResult {
+        try await client.post("/game/brief", body: GameBody.Brief(day: day))
+    }
+
+    func gameAnswer(questionID: String, choice: String, ms: Int) async throws -> AnswerResult {
+        try await client.post("/game/answer", body: GameBody.Answer(question_id: questionID, choice: choice, ms: max(0, ms)))
+    }
+
+    func gamePredict(target: String, direction: String, stake: Int) async throws -> PredictResult {
+        try await client.post("/game/predict", body: GameBody.Predict(target: target, direction: direction, stake: stake))
+    }
+
+    func gameProfile() async throws -> Loaded<GameProfileResponse> { try await client.get(Endpoint("/game/profile")) }
+
+    func leaderboard(period: String) async throws -> Loaded<LeaderboardResponse> {
+        try await client.get(Endpoint("/game/leaderboard", ["period": period]))
+    }
+
+    func opportunities(family: String?, limit: Int) async throws -> Loaded<OpportunitiesResponse> {
+        try await client.get(Endpoint("/opportunities", ["family": family, "limit": String(min(100, max(1, limit)))]))
+    }
+
+    func quality() async throws -> Loaded<QualityResponse> { try await client.get(Endpoint("/quality")) }
+
+    func provenance(_ ref: ProvRef) async throws -> Loaded<Provenance> {
+        try await client.get(Endpoint("/provenance", ref.fields.mapValues { Optional($0) }))
+    }
 }

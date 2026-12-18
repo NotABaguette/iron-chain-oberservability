@@ -1,0 +1,71 @@
+{
+ "kind": "margin",
+ "title_fa": "حاشیه فولادسازی (شمش)، آبان ۱۴۰۵",
+ "value": 199519166,
+ "unit": "rial_per_ton",
+ "method_fa": "اختلاف قیمت = شمش − (۰٫۹ × آهن اسفنجی + ۰٫۲۵ × قراضه)؛ انرژی = ۳۰ مترمکعب گاز × تعرفه + ۶۵۰ کیلووات‌ساعت برق × تعرفه؛ حاشیه = اختلاف − انرژی",
+ "source": {
+  "code": "ime",
+  "name_fa": "بورس کالا",
+  "url": null
+ },
+ "period": {
+  "ym": "1405/08",
+  "from": null,
+  "to": null,
+  "day": null
+ },
+ "updated_at": "2026-12-06T03:30:00Z",
+ "evidence": {
+  "type": "computed",
+  "rows": []
+ },
+ "components": [
+  {
+   "label_fa": "قیمت شمش",
+   "value": 683436844,
+   "unit": "rial_per_ton",
+   "ref": {
+    "kind": "price",
+    "product": "billet",
+    "source": "ime",
+    "ym": "1405/08"
+   }
+  },
+  {
+   "label_fa": "قیمت آهن اسفنجی × ۰٫۹",
+   "value": 376368381,
+   "unit": "rial_per_ton",
+   "ref": {
+    "kind": "price",
+    "product": "dri",
+    "source": "ime",
+    "ym": "1405/08"
+   }
+  },
+  {
+   "label_fa": "قیمت قراضه × ۰٫۲۵",
+   "value": 91848298,
+   "unit": "rial_per_ton",
+   "ref": {
+    "kind": "price",
+    "product": "scrap",
+    "source": "ime",
+    "ym": "1405/08"
+   }
+  },
+  {
+   "label_fa": "هزینه انرژی",
+   "value": 15701000,
+   "unit": "rial_per_ton",
+   "ref": null
+  },
+  {
+   "label_fa": "حاشیه سود (٪)",
+   "value": 29.19,
+   "unit": "pct",
+   "ref": null
+  }
+ ],
+ "links": []
+}

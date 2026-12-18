@@ -1,0 +1,37 @@
+{
+ "kind": "fx",
+ "title_fa": "دلار آزاد، ۱۵ آذر ۱۴۰۵",
+ "value": 2934000,
+ "unit": "rial",
+ "method_fa": "نرخ پایانی روز در TGJU (فروش دلار آزاد تهران)",
+ "source": {
+  "code": "fx",
+  "name_fa": "TGJU",
+  "url": "https://www.tgju.org/profile/price_dollar_rl"
+ },
+ "period": {
+  "ym": "1405/09",
+  "from": "1405/09/15",
+  "to": "1405/09/15",
+  "day": "1405/09/15"
+ },
+ "updated_at": "2026-12-06T04:00:00Z",
+ "evidence": {
+  "type": "fx_days",
+  "count": 1,
+  "shown": 1,
+  "rows": [
+   {
+    "date": "1405/09/15",
+    "value": 2934000
+   }
+  ]
+ },
+ "components": [],
+ "links": [
+  {
+   "label_fa": "صفحه دلار در TGJU",
+   "url": "https://www.tgju.org/profile/price_dollar_rl"
+  }
+ ]
+}

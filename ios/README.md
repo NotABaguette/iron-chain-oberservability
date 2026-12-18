@@ -106,13 +106,21 @@ server address on first launch (`default_server` input → build setting `IRONCH
 ios/
   project.yml                 XcodeGen spec (app + unit tests)
   IronChain/App               app entry, session state, global controls
-  IronChain/Core              models (= frontend/src/api/types.ts), API client, cache, Keychain, demo data, formatting
+  IronChain/Core              models (= frontend/src/api/types.ts), API client, cache, Keychain, demo data, formatting;
+                              game models, demo game, game logic and notification planning (no SwiftUI)
   IronChain/UI                theme/fonts, list loader, filter sheet, charts
   IronChain/Views             pages
-  IronChain/Resources         fonts, assets, DemoData/demo.json
-  IronChainTests              decoding tests (real backend responses in Fixtures/backend), demo data, Persian/Jalali formatting
+  IronChain/Resources         fonts, assets, DemoData/demo.json, DemoData/game.json
+  IronChainTests              decoding tests (real backend responses in Fixtures/backend), demo data, Persian/Jalali formatting,
+                              game decoding, demo game play and game logic
   tools/gen-demo-data.mjs     regenerates demo.json from mock.ts
+  tools/make-game-demo.py     writes DemoData/game.json and the game fixtures from demo.json
 ```
 
 The fixtures in `IronChainTests/Fixtures/backend` are real responses of the FastAPI app, captured with
-the backend's own test world (`tests/test_api_auth.py::app_db`) for every read endpoint.
+the backend's own test world (`tests/test_api_auth.py::app_db`) for every read endpoint. The fixtures of
+the mobile endpoints (`game_*`, `opportunities`, `quality*`, `provenance_*`, `error_409`,
+`error_404_provenance`, `error_422_validation`) are hand-made to `docs/api-contract.md` by
+`python3 ios/tools/make-game-demo.py`, which also writes the demo game (`DemoData/game.json`: the API
+responses keyed by endpoint, plus `_answers`, `_provenance` and `_placement`). Both can be replaced by
+responses captured from the backend in the same format.
