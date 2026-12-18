@@ -36,7 +36,7 @@ PERSIAN = range(0x0600, 0x0700)
 TOOL_NAMES = {"get_catalog", "get_overview", "get_price_series", "get_fx", "get_margins",
               "get_ratios_to_billet", "get_ratio_matrix", "get_ratio_pair", "get_balance",
               "get_codal_billet", "get_codal_company", "list_codal_letters",
-              "describe_database", "query_database"}
+              "get_opportunities", "describe_database", "query_database"}
 TOOL_NAMES |= {"get_data_quality", "get_provenance"}
 
 
