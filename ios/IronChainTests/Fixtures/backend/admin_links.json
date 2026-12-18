@@ -1,0 +1,175 @@
+[
+ {
+  "id": 1,
+  "code": "ore_to_concentrate",
+  "name_fa": "تولید کنسانتره",
+  "output": "concentrate",
+  "inputs": [
+   {
+    "product": "ore",
+    "tons_per_ton": 1.8
+   }
+  ],
+  "gas_m3": 0.0,
+  "elec_kwh": 85.0,
+  "note": "پیش‌فرض — نیاز به بازبینی"
+ },
+ {
+  "id": 2,
+  "code": "concentrate_to_pellet",
+  "name_fa": "گندله‌سازی",
+  "output": "pellet",
+  "inputs": [
+   {
+    "product": "concentrate",
+    "tons_per_ton": 1.02
+   }
+  ],
+  "gas_m3": 12.0,
+  "elec_kwh": 35.0,
+  "note": "پیش‌فرض — نیاز به بازبینی"
+ },
+ {
+  "id": 3,
+  "code": "pellet_to_dri",
+  "name_fa": "احیا مستقیم",
+  "output": "dri",
+  "inputs": [
+   {
+    "product": "pellet",
+    "tons_per_ton": 1.45
+   }
+  ],
+  "gas_m3": 300.0,
+  "elec_kwh": 110.0,
+  "note": "پیش‌فرض — نیاز به بازبینی"
+ },
+ {
+  "id": 4,
+  "code": "dri_to_billet",
+  "name_fa": "فولادسازی (شمش)",
+  "output": "billet",
+  "inputs": [
+   {
+    "product": "dri",
+    "tons_per_ton": 1.02
+   },
+   {
+    "product": "scrap",
+    "tons_per_ton": 0.15
+   }
+  ],
+  "gas_m3": 10.0,
+  "elec_kwh": 650.0,
+  "note": "پیش‌فرض — نیاز به بازبینی"
+ },
+ {
+  "id": 5,
+  "code": "dri_to_slab",
+  "name_fa": "فولادسازی (اسلب)",
+  "output": "slab",
+  "inputs": [
+   {
+    "product": "dri",
+    "tons_per_ton": 1.02
+   },
+   {
+    "product": "scrap",
+    "tons_per_ton": 0.15
+   }
+  ],
+  "gas_m3": 10.0,
+  "elec_kwh": 650.0,
+  "note": "پیش‌فرض — نیاز به بازبینی"
+ },
+ {
+  "id": 6,
+  "code": "billet_to_rebar",
+  "name_fa": "نورد میلگرد",
+  "output": "rebar",
+  "inputs": [
+   {
+    "product": "billet",
+    "tons_per_ton": 1.03
+   }
+  ],
+  "gas_m3": 35.0,
+  "elec_kwh": 110.0,
+  "note": "پیش‌فرض — نیاز به بازبینی"
+ },
+ {
+  "id": 7,
+  "code": "billet_to_beam",
+  "name_fa": "نورد تیرآهن",
+  "output": "beam",
+  "inputs": [
+   {
+    "product": "billet",
+    "tons_per_ton": 1.04
+   }
+  ],
+  "gas_m3": 38.0,
+  "elec_kwh": 120.0,
+  "note": "پیش‌فرض — نیاز به بازبینی"
+ },
+ {
+  "id": 8,
+  "code": "slab_to_hrc",
+  "name_fa": "نورد گرم",
+  "output": "hrc",
+  "inputs": [
+   {
+    "product": "slab",
+    "tons_per_ton": 1.03
+   }
+  ],
+  "gas_m3": 40.0,
+  "elec_kwh": 100.0,
+  "note": "پیش‌فرض — نیاز به بازبینی"
+ },
+ {
+  "id": 9,
+  "code": "hrc_to_crc",
+  "name_fa": "نورد سرد",
+  "output": "crc",
+  "inputs": [
+   {
+    "product": "hrc",
+    "tons_per_ton": 1.05
+   }
+  ],
+  "gas_m3": 20.0,
+  "elec_kwh": 120.0,
+  "note": "پیش‌فرض — نیاز به بازبینی"
+ },
+ {
+  "id": 10,
+  "code": "crc_to_galvanized",
+  "name_fa": "گالوانیزه",
+  "output": "galvanized",
+  "inputs": [
+   {
+    "product": "crc",
+    "tons_per_ton": 1.0
+   }
+  ],
+  "gas_m3": 15.0,
+  "elec_kwh": 60.0,
+  "note": "پیش‌فرض — نیاز به بازبینی. هزینه روی (زینک) در نظر گرفته نشده است."
+ },
+ {
+  "id": 11,
+  "code": "hrc_to_pipe",
+  "name_fa": "لوله‌سازی",
+  "output": "pipe",
+  "inputs": [
+   {
+    "product": "hrc",
+    "tons_per_ton": 1.03
+   }
+  ],
+  "gas_m3": 0.0,
+  "elec_kwh": 40.0,
+  "note": "پیش‌فرض — نیاز به بازبینی"
+ }
+]

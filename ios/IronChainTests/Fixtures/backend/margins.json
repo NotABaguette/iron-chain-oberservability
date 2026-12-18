@@ -1,0 +1,245 @@
+{
+ "x": [
+  "1405/07",
+  "1405/08"
+ ],
+ "unit": "rial",
+ "method": "norm",
+ "links": [
+  {
+   "code": "ore_to_concentrate",
+   "name_fa": "تولید کنسانتره",
+   "output": "concentrate",
+   "spread": [
+    null,
+    null
+   ],
+   "energy": [
+    848470.0,
+    848470.0
+   ],
+   "margin": [
+    null,
+    null
+   ],
+   "margin_pct": [
+    null,
+    null
+   ]
+  },
+  {
+   "code": "concentrate_to_pellet",
+   "name_fa": "گندله‌سازی",
+   "output": "pellet",
+   "spread": [
+    null,
+    null
+   ],
+   "energy": [
+    1931810.0,
+    1931810.0
+   ],
+   "margin": [
+    null,
+    null
+   ],
+   "margin_pct": [
+    null,
+    null
+   ]
+  },
+  {
+   "code": "pellet_to_dri",
+   "name_fa": "احیا مستقیم",
+   "output": "dri",
+   "spread": [
+    null,
+    210000000.0
+   ],
+   "energy": [
+    40659020.0,
+    40659020.0
+   ],
+   "margin": [
+    null,
+    169340980.0
+   ],
+   "margin_pct": [
+    null,
+    33.87
+   ]
+  },
+  {
+   "code": "dri_to_billet",
+   "name_fa": "فولادسازی (شمش)",
+   "output": "billet",
+   "spread": [
+    null,
+    null
+   ],
+   "energy": [
+    7807000.0,
+    7807000.0
+   ],
+   "margin": [
+    null,
+    null
+   ],
+   "margin_pct": [
+    null,
+    null
+   ]
+  },
+  {
+   "code": "dri_to_slab",
+   "name_fa": "فولادسازی (اسلب)",
+   "output": "slab",
+   "spread": [
+    null,
+    null
+   ],
+   "energy": [
+    7807000.0,
+    7807000.0
+   ],
+   "margin": [
+    null,
+    null
+   ],
+   "margin_pct": [
+    null,
+    null
+   ]
+  },
+  {
+   "code": "billet_to_rebar",
+   "name_fa": "نورد میلگرد",
+   "output": "rebar",
+   "spread": [
+    79000000.0,
+    98750000.0
+   ],
+   "energy": [
+    5713470.0,
+    5713470.0
+   ],
+   "margin": [
+    73286530.0,
+    93036530.0
+   ],
+   "margin_pct": [
+    9.16,
+    9.3
+   ]
+  },
+  {
+   "code": "billet_to_beam",
+   "name_fa": "نورد تیرآهن",
+   "output": "beam",
+   "spread": [
+    null,
+    null
+   ],
+   "energy": [
+    6208900.0,
+    6208900.0
+   ],
+   "margin": [
+    null,
+    null
+   ],
+   "margin_pct": [
+    null,
+    null
+   ]
+  },
+  {
+   "code": "slab_to_hrc",
+   "name_fa": "نورد گرم",
+   "output": "hrc",
+   "spread": [
+    null,
+    221500000.0
+   ],
+   "energy": [
+    6273000.0,
+    6273000.0
+   ],
+   "margin": [
+    null,
+    215227000.0
+   ],
+   "margin_pct": [
+    null,
+    17.94
+   ]
+  },
+  {
+   "code": "hrc_to_crc",
+   "name_fa": "نورد سرد",
+   "output": "crc",
+   "spread": [
+    null,
+    null
+   ],
+   "energy": [
+    3835240.0,
+    3835240.0
+   ],
+   "margin": [
+    null,
+    null
+   ],
+   "margin_pct": [
+    null,
+    null
+   ]
+  },
+  {
+   "code": "crc_to_galvanized",
+   "name_fa": "گالوانیزه",
+   "output": "galvanized",
+   "spread": [
+    null,
+    null
+   ],
+   "energy": [
+    2576970.0,
+    2576970.0
+   ],
+   "margin": [
+    null,
+    null
+   ],
+   "margin_pct": [
+    null,
+    null
+   ]
+  },
+  {
+   "code": "hrc_to_pipe",
+   "name_fa": "لوله‌سازی",
+   "output": "pipe",
+   "spread": [
+    null,
+    null
+   ],
+   "energy": [
+    399280.0,
+    399280.0
+   ],
+   "margin": [
+    null,
+    null
+   ],
+   "margin_pct": [
+    null,
+    null
+   ]
+  }
+ ],
+ "calibration": [],
+ "caveats": [
+  "روش نُرم: مصرف استاندارد گاز و برق هر حلقه × تعرفه رسمی همان ماه؛ نُرم‌ها پیش‌فرض‌اند و باید بازبینی شوند."
+ ]
+}

@@ -1,0 +1,205 @@
+{
+ "x": [
+  "1405/07",
+  "1405/08"
+ ],
+ "ref": {
+  "code": "codal_domestic",
+  "name_fa": "نرخ شمش فولاد خوزستان (کدال، داخلی)"
+ },
+ "series": [
+  {
+   "key": "ore",
+   "name_fa": "سنگ آهن دانه‌بندی (کلوخه)",
+   "data": [
+    null,
+    null
+   ]
+  },
+  {
+   "key": "concentrate",
+   "name_fa": "کنسانتره سنگ آهن",
+   "data": [
+    null,
+    null
+   ]
+  },
+  {
+   "key": "pellet",
+   "name_fa": "گندله",
+   "data": [
+    0.207391,
+    0.243486
+   ]
+  },
+  {
+   "key": "dri",
+   "name_fa": "آهن اسفنجی",
+   "data": [
+    null,
+    0.608715
+   ]
+  },
+  {
+   "key": "hbi",
+   "name_fa": "آهن اسفنجی فشرده (HBI)",
+   "data": [
+    null,
+    null
+   ]
+  },
+  {
+   "key": "scrap",
+   "name_fa": "قراضه آهن",
+   "data": [
+    null,
+    null
+   ]
+  },
+  {
+   "key": "billet",
+   "name_fa": "شمش (بیلت/بلوم)",
+   "data": [
+    0.967823,
+    1.065251
+   ]
+  },
+  {
+   "key": "slab",
+   "name_fa": "اسلب",
+   "data": [
+    null,
+    1.156558
+   ]
+  },
+  {
+   "key": "rebar",
+   "name_fa": "میلگرد",
+   "data": [
+    1.106084,
+    1.21743
+   ]
+  },
+  {
+   "key": "beam",
+   "name_fa": "تیرآهن",
+   "data": [
+    null,
+    null
+   ]
+  },
+  {
+   "key": "sections",
+   "name_fa": "نبشی و ناودانی",
+   "data": [
+    null,
+    null
+   ]
+  },
+  {
+   "key": "wire_rod",
+   "name_fa": "مفتول (کلاف)",
+   "data": [
+    null,
+    null
+   ]
+  },
+  {
+   "key": "hrc",
+   "name_fa": "ورق گرم",
+   "data": [
+    null,
+    1.460916
+   ]
+  },
+  {
+   "key": "crc",
+   "name_fa": "ورق سرد",
+   "data": [
+    null,
+    null
+   ]
+  },
+  {
+   "key": "galvanized",
+   "name_fa": "ورق گالوانیزه (پوشش‌دار)",
+   "data": [
+    null,
+    null
+   ]
+  },
+  {
+   "key": "pipe",
+   "name_fa": "لوله فولادی",
+   "data": [
+    null,
+    null
+   ]
+  }
+ ],
+ "bands": [
+  {
+   "product": "concentrate",
+   "ref_product": "rebar",
+   "min_pct": null,
+   "max_pct": 16.7,
+   "from": "1404/07",
+   "to": "1405/04",
+   "note": "منبع: اطلاعیه‌های منتشرشده؛ نیاز به تأیید. از 1405/05 با نسبت به شمش جایگزین شد."
+  },
+  {
+   "product": "concentrate",
+   "ref_product": "billet",
+   "min_pct": null,
+   "max_pct": 17.0,
+   "from": "1405/05",
+   "to": null,
+   "note": "منبع: اطلاعیه‌های منتشرشده؛ نیاز به تأیید"
+  },
+  {
+   "product": "pellet",
+   "ref_product": "rebar",
+   "min_pct": null,
+   "max_pct": 22.3,
+   "from": "1404/07",
+   "to": "1405/04",
+   "note": "منبع: اطلاعیه‌های منتشرشده؛ نیاز به تأیید. از 1405/05 با نسبت به شمش جایگزین شد."
+  },
+  {
+   "product": "pellet",
+   "ref_product": "billet",
+   "min_pct": null,
+   "max_pct": 23.5,
+   "from": "1405/05",
+   "to": null,
+   "note": "منبع: اطلاعیه‌های منتشرشده؛ نیاز به تأیید. رقم گندله تأیید نشده است."
+  },
+  {
+   "product": "dri",
+   "ref_product": "rebar",
+   "min_pct": null,
+   "max_pct": 52.7,
+   "from": "1404/07",
+   "to": null,
+   "note": "منبع: اطلاعیه‌های منتشرشده؛ نیاز به تأیید"
+  },
+  {
+   "product": "billet",
+   "ref_product": "rebar",
+   "min_pct": null,
+   "max_pct": 88.2,
+   "from": "1404/07",
+   "to": null,
+   "note": "منبع: اطلاعیه‌های منتشرشده؛ نیاز به تأیید"
+  },
+  {
+   "product": "rebar",
+   "ref_product": "billet",
+   "min_pct": 111.0,
+   "max_pct": 120.0,
+   "from": "1405/06",
+   "to": null,
+   "note": "منبع: اطلاعیه‌های منتشرشده؛ نیاز به تأیید"
+  }
+ ]
+}

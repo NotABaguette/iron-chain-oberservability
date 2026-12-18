@@ -1,0 +1,255 @@
+{
+ "x": [
+  "1405/07",
+  "1405/08"
+ ],
+ "unit": "usd",
+ "method": "actual",
+ "links": [
+  {
+   "code": "ore_to_concentrate",
+   "name_fa": "تولید کنسانتره",
+   "output": "concentrate",
+   "spread": [
+    null,
+    null
+   ],
+   "energy": [
+    null,
+    1.24
+   ],
+   "margin": [
+    null,
+    null
+   ],
+   "margin_pct": [
+    null,
+    null
+   ]
+  },
+  {
+   "code": "concentrate_to_pellet",
+   "name_fa": "گندله‌سازی",
+   "output": "pellet",
+   "spread": [
+    null,
+    null
+   ],
+   "energy": [
+    null,
+    1.91
+   ],
+   "margin": [
+    null,
+    null
+   ],
+   "margin_pct": [
+    null,
+    null
+   ]
+  },
+  {
+   "code": "pellet_to_dri",
+   "name_fa": "احیا مستقیم",
+   "output": "dri",
+   "spread": [
+    null,
+    100.0
+   ],
+   "energy": [
+    null,
+    36.51
+   ],
+   "margin": [
+    null,
+    63.49
+   ],
+   "margin_pct": [
+    null,
+    26.67
+   ]
+  },
+  {
+   "code": "dri_to_billet",
+   "name_fa": "فولادسازی (شمش)",
+   "output": "billet",
+   "spread": [
+    null,
+    null
+   ],
+   "energy": [
+    null,
+    10.66
+   ],
+   "margin": [
+    null,
+    null
+   ],
+   "margin_pct": [
+    null,
+    null
+   ]
+  },
+  {
+   "code": "dri_to_slab",
+   "name_fa": "فولادسازی (اسلب)",
+   "output": "slab",
+   "spread": [
+    null,
+    null
+   ],
+   "energy": [
+    null,
+    10.66
+   ],
+   "margin": [
+    null,
+    null
+   ],
+   "margin_pct": [
+    null,
+    null
+   ]
+  },
+  {
+   "code": "billet_to_rebar",
+   "name_fa": "نورد میلگرد",
+   "output": "rebar",
+   "spread": [
+    79.0,
+    47.02
+   ],
+   "energy": [
+    null,
+    5.68
+   ],
+   "margin": [
+    null,
+    41.35
+   ],
+   "margin_pct": [
+    null,
+    8.68
+   ]
+  },
+  {
+   "code": "billet_to_beam",
+   "name_fa": "نورد تیرآهن",
+   "output": "beam",
+   "spread": [
+    null,
+    null
+   ],
+   "energy": [
+    null,
+    6.17
+   ],
+   "margin": [
+    null,
+    null
+   ],
+   "margin_pct": [
+    null,
+    null
+   ]
+  },
+  {
+   "code": "slab_to_hrc",
+   "name_fa": "نورد گرم",
+   "output": "hrc",
+   "spread": [
+    null,
+    105.48
+   ],
+   "energy": [
+    null,
+    6.11
+   ],
+   "margin": [
+    null,
+    99.36
+   ],
+   "margin_pct": [
+    null,
+    17.39
+   ]
+  },
+  {
+   "code": "hrc_to_crc",
+   "name_fa": "نورد سرد",
+   "output": "crc",
+   "spread": [
+    null,
+    null
+   ],
+   "energy": [
+    null,
+    4.08
+   ],
+   "margin": [
+    null,
+    null
+   ],
+   "margin_pct": [
+    null,
+    null
+   ]
+  },
+  {
+   "code": "crc_to_galvanized",
+   "name_fa": "گالوانیزه",
+   "output": "galvanized",
+   "spread": [
+    null,
+    null
+   ],
+   "energy": [
+    null,
+    2.62
+   ],
+   "margin": [
+    null,
+    null
+   ],
+   "margin_pct": [
+    null,
+    null
+   ]
+  },
+  {
+   "code": "hrc_to_pipe",
+   "name_fa": "لوله‌سازی",
+   "output": "pipe",
+   "spread": [
+    null,
+    null
+   ],
+   "energy": [
+    null,
+    0.58
+   ],
+   "margin": [
+    null,
+    null
+   ],
+   "margin_pct": [
+    null,
+    null
+   ]
+  }
+ ],
+ "calibration": [
+  {
+   "ticker": "فخوز",
+   "name_fa": "فولاد خوزستان",
+   "ym": "1405/08",
+   "k": 1.302,
+   "flag": false
+  }
+ ],
+ "caveats": [
+  "کدال فقط انرژی خریداری‌شده را نشان می‌دهد؛ برق تولید داخل کارخانه (خودتأمین) دیده نمی‌شود.",
+  "حلقه‌هایی با نرخ واقعی واحد انرژی شرکت‌های پایش‌شده × نُرم مصرف: تولید کنسانتره، گندله‌سازی، احیا مستقیم، فولادسازی (شمش)، فولادسازی (اسلب)، نورد میلگرد، نورد تیرآهن، نورد گرم، نورد سرد، گالوانیزه، لوله‌سازی",
+  "برای این ماه‌ها داده انرژی کدال در دسترس نیست: 1405/07"
+ ]
+}

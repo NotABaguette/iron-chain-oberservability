@@ -1,0 +1,360 @@
+{
+ "products": [
+  {
+   "code": "ore",
+   "name_fa": "سنگ آهن دانه‌بندی (کلوخه)",
+   "stage": "ore",
+   "sort_order": 10
+  },
+  {
+   "code": "concentrate",
+   "name_fa": "کنسانتره سنگ آهن",
+   "stage": "concentrate",
+   "sort_order": 20
+  },
+  {
+   "code": "pellet",
+   "name_fa": "گندله",
+   "stage": "pellet",
+   "sort_order": 30
+  },
+  {
+   "code": "dri",
+   "name_fa": "آهن اسفنجی",
+   "stage": "dri",
+   "sort_order": 40
+  },
+  {
+   "code": "hbi",
+   "name_fa": "آهن اسفنجی فشرده (HBI)",
+   "stage": "dri",
+   "sort_order": 45
+  },
+  {
+   "code": "scrap",
+   "name_fa": "قراضه آهن",
+   "stage": "scrap",
+   "sort_order": 50
+  },
+  {
+   "code": "billet",
+   "name_fa": "شمش (بیلت/بلوم)",
+   "stage": "semi",
+   "sort_order": 70
+  },
+  {
+   "code": "slab",
+   "name_fa": "اسلب",
+   "stage": "semi",
+   "sort_order": 75
+  },
+  {
+   "code": "rebar",
+   "name_fa": "میلگرد",
+   "stage": "long",
+   "sort_order": 80
+  },
+  {
+   "code": "beam",
+   "name_fa": "تیرآهن",
+   "stage": "long",
+   "sort_order": 82
+  },
+  {
+   "code": "sections",
+   "name_fa": "نبشی و ناودانی",
+   "stage": "long",
+   "sort_order": 84
+  },
+  {
+   "code": "wire_rod",
+   "name_fa": "مفتول (کلاف)",
+   "stage": "long",
+   "sort_order": 86
+  },
+  {
+   "code": "hrc",
+   "name_fa": "ورق گرم",
+   "stage": "flat",
+   "sort_order": 90
+  },
+  {
+   "code": "crc",
+   "name_fa": "ورق سرد",
+   "stage": "flat",
+   "sort_order": 92
+  },
+  {
+   "code": "galvanized",
+   "name_fa": "ورق گالوانیزه (پوشش‌دار)",
+   "stage": "flat",
+   "sort_order": 94
+  },
+  {
+   "code": "pipe",
+   "name_fa": "لوله فولادی",
+   "stage": "pipe",
+   "sort_order": 100
+  }
+ ],
+ "links": [
+  {
+   "code": "ore_to_concentrate",
+   "name_fa": "تولید کنسانتره",
+   "output": "concentrate",
+   "inputs": [
+    {
+     "product": "ore",
+     "tons_per_ton": 1.8
+    }
+   ],
+   "gas_m3": 0.0,
+   "elec_kwh": 85.0
+  },
+  {
+   "code": "concentrate_to_pellet",
+   "name_fa": "گندله‌سازی",
+   "output": "pellet",
+   "inputs": [
+    {
+     "product": "concentrate",
+     "tons_per_ton": 1.02
+    }
+   ],
+   "gas_m3": 12.0,
+   "elec_kwh": 35.0
+  },
+  {
+   "code": "pellet_to_dri",
+   "name_fa": "احیا مستقیم",
+   "output": "dri",
+   "inputs": [
+    {
+     "product": "pellet",
+     "tons_per_ton": 1.45
+    }
+   ],
+   "gas_m3": 300.0,
+   "elec_kwh": 110.0
+  },
+  {
+   "code": "dri_to_billet",
+   "name_fa": "فولادسازی (شمش)",
+   "output": "billet",
+   "inputs": [
+    {
+     "product": "dri",
+     "tons_per_ton": 1.02
+    },
+    {
+     "product": "scrap",
+     "tons_per_ton": 0.15
+    }
+   ],
+   "gas_m3": 10.0,
+   "elec_kwh": 650.0
+  },
+  {
+   "code": "dri_to_slab",
+   "name_fa": "فولادسازی (اسلب)",
+   "output": "slab",
+   "inputs": [
+    {
+     "product": "dri",
+     "tons_per_ton": 1.02
+    },
+    {
+     "product": "scrap",
+     "tons_per_ton": 0.15
+    }
+   ],
+   "gas_m3": 10.0,
+   "elec_kwh": 650.0
+  },
+  {
+   "code": "billet_to_rebar",
+   "name_fa": "نورد میلگرد",
+   "output": "rebar",
+   "inputs": [
+    {
+     "product": "billet",
+     "tons_per_ton": 1.03
+    }
+   ],
+   "gas_m3": 35.0,
+   "elec_kwh": 110.0
+  },
+  {
+   "code": "billet_to_beam",
+   "name_fa": "نورد تیرآهن",
+   "output": "beam",
+   "inputs": [
+    {
+     "product": "billet",
+     "tons_per_ton": 1.04
+    }
+   ],
+   "gas_m3": 38.0,
+   "elec_kwh": 120.0
+  },
+  {
+   "code": "slab_to_hrc",
+   "name_fa": "نورد گرم",
+   "output": "hrc",
+   "inputs": [
+    {
+     "product": "slab",
+     "tons_per_ton": 1.03
+    }
+   ],
+   "gas_m3": 40.0,
+   "elec_kwh": 100.0
+  },
+  {
+   "code": "hrc_to_crc",
+   "name_fa": "نورد سرد",
+   "output": "crc",
+   "inputs": [
+    {
+     "product": "hrc",
+     "tons_per_ton": 1.05
+    }
+   ],
+   "gas_m3": 20.0,
+   "elec_kwh": 120.0
+  },
+  {
+   "code": "crc_to_galvanized",
+   "name_fa": "گالوانیزه",
+   "output": "galvanized",
+   "inputs": [
+    {
+     "product": "crc",
+     "tons_per_ton": 1.0
+    }
+   ],
+   "gas_m3": 15.0,
+   "elec_kwh": 60.0
+  },
+  {
+   "code": "hrc_to_pipe",
+   "name_fa": "لوله‌سازی",
+   "output": "pipe",
+   "inputs": [
+    {
+     "product": "hrc",
+     "tons_per_ton": 1.03
+    }
+   ],
+   "gas_m3": 0.0,
+   "elec_kwh": 40.0
+  }
+ ],
+ "companies": [
+  {
+   "ticker": "فخوز",
+   "name_fa": "فولاد خوزستان",
+   "profile": "integrated"
+  },
+  {
+   "ticker": "فولاد",
+   "name_fa": "فولاد مبارکه",
+   "profile": "integrated"
+  },
+  {
+   "ticker": "ذوب",
+   "name_fa": "ذوب آهن اصفهان",
+   "profile": "integrated"
+  },
+  {
+   "ticker": "هرمز",
+   "name_fa": "فولاد هرمزگان",
+   "profile": "integrated"
+  },
+  {
+   "ticker": "کاوه",
+   "name_fa": "فولاد کاوه جنوب کیش",
+   "profile": "integrated"
+  },
+  {
+   "ticker": "فخاس",
+   "name_fa": "فولاد خراسان",
+   "profile": "integrated"
+  },
+  {
+   "ticker": "کگل",
+   "name_fa": "گل گهر",
+   "profile": "integrated"
+  },
+  {
+   "ticker": "کچاد",
+   "name_fa": "چادرملو",
+   "profile": "integrated"
+  },
+  {
+   "ticker": "کنور",
+   "name_fa": "توسعه معدنی و صنعتی صبانور",
+   "profile": "integrated"
+  }
+ ],
+ "sources": [
+  {
+   "code": "ime",
+   "name_fa": "بورس کالا"
+  },
+  {
+   "code": "codal",
+   "name_fa": "کدال"
+  },
+  {
+   "code": "bazaar",
+   "name_fa": "بازار آزاد"
+  },
+  {
+   "code": "global",
+   "name_fa": "قیمت جهانی"
+  }
+ ],
+ "freshness": [
+  {
+   "source": "ime",
+   "name_fa": "بورس کالا",
+   "last_date": "1405/08/12",
+   "status": "stale"
+  },
+  {
+   "source": "codal",
+   "name_fa": "کدال",
+   "last_date": "1405/08/30",
+   "status": "ok"
+  },
+  {
+   "source": "fx",
+   "name_fa": "دلار آزاد",
+   "last_date": "1405/08/20",
+   "status": "stale"
+  },
+  {
+   "source": "bazaar",
+   "name_fa": "بازار آزاد",
+   "last_date": null,
+   "status": "empty"
+  },
+  {
+   "source": "global",
+   "name_fa": "قیمت جهانی",
+   "last_date": null,
+   "status": "empty"
+  },
+  {
+   "source": "national",
+   "name_fa": "آمار ملی",
+   "last_date": null,
+   "status": "empty"
+  }
+ ],
+ "months": {
+  "min": "1405/07",
+  "max": "1405/09"
+ }
+}

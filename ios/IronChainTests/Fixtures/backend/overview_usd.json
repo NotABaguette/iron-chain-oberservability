@@ -1,0 +1,427 @@
+{
+ "ym": "1405/08",
+ "unit": "usd",
+ "ref": {
+  "code": "codal_domestic",
+  "name_fa": "نرخ شمش فولاد خوزستان (کدال، داخلی)",
+  "value": 391.14,
+  "ym": "1405/08"
+ },
+ "fx": {
+  "free": 2200000.0,
+  "nima": 1500000.0,
+  "date": "1405/08/20"
+ },
+ "nodes": [
+  {
+   "product": "ore",
+   "name_fa": "سنگ آهن دانه‌بندی (کلوخه)",
+   "stage": "ore",
+   "price": null,
+   "price_ym": null,
+   "change_pct": null,
+   "ratio_to_ref": null,
+   "official": null,
+   "last_week_price": null,
+   "last_week_date": null,
+   "volume": null
+  },
+  {
+   "product": "concentrate",
+   "name_fa": "کنسانتره سنگ آهن",
+   "stage": "concentrate",
+   "price": null,
+   "price_ym": null,
+   "change_pct": null,
+   "ratio_to_ref": null,
+   "official": null,
+   "last_week_price": null,
+   "last_week_date": null,
+   "volume": null
+  },
+  {
+   "product": "pellet",
+   "name_fa": "گندله",
+   "stage": "pellet",
+   "price": 95.24,
+   "price_ym": "1405/08",
+   "change_pct": 33.33,
+   "ratio_to_ref": 0.243486,
+   "official": {
+    "min_pct": null,
+    "max_pct": 23.5,
+    "ref_product": "billet"
+   },
+   "last_week_price": null,
+   "last_week_date": null,
+   "volume": 100.0
+  },
+  {
+   "product": "dri",
+   "name_fa": "آهن اسفنجی",
+   "stage": "dri",
+   "price": 238.1,
+   "price_ym": "1405/08",
+   "change_pct": null,
+   "ratio_to_ref": 0.608715,
+   "official": {
+    "min_pct": null,
+    "max_pct": 52.7,
+    "ref_product": "rebar"
+   },
+   "last_week_price": null,
+   "last_week_date": null,
+   "volume": 100.0
+  },
+  {
+   "product": "hbi",
+   "name_fa": "آهن اسفنجی فشرده (HBI)",
+   "stage": "dri",
+   "price": null,
+   "price_ym": null,
+   "change_pct": null,
+   "ratio_to_ref": null,
+   "official": null,
+   "last_week_price": null,
+   "last_week_date": null,
+   "volume": null
+  },
+  {
+   "product": "scrap",
+   "name_fa": "قراضه آهن",
+   "stage": "scrap",
+   "price": null,
+   "price_ym": null,
+   "change_pct": null,
+   "ratio_to_ref": null,
+   "official": null,
+   "last_week_price": null,
+   "last_week_date": null,
+   "volume": null
+  },
+  {
+   "product": "billet",
+   "name_fa": "شمش (بیلت/بلوم)",
+   "stage": "semi",
+   "price": 416.67,
+   "price_ym": "1405/08",
+   "change_pct": 25.0,
+   "ratio_to_ref": 1.065251,
+   "official": {
+    "min_pct": null,
+    "max_pct": 88.2,
+    "ref_product": "rebar"
+   },
+   "last_week_price": null,
+   "last_week_date": null,
+   "volume": 4000.0
+  },
+  {
+   "product": "slab",
+   "name_fa": "اسلب",
+   "stage": "semi",
+   "price": 452.38,
+   "price_ym": "1405/08",
+   "change_pct": null,
+   "ratio_to_ref": 1.156558,
+   "official": null,
+   "last_week_price": null,
+   "last_week_date": null,
+   "volume": 100.0
+  },
+  {
+   "product": "rebar",
+   "name_fa": "میلگرد",
+   "stage": "long",
+   "price": 476.19,
+   "price_ym": "1405/08",
+   "change_pct": 25.0,
+   "ratio_to_ref": 1.21743,
+   "official": {
+    "min_pct": 111.0,
+    "max_pct": 120.0,
+    "ref_product": "billet"
+   },
+   "last_week_price": null,
+   "last_week_date": null,
+   "volume": 100.0
+  },
+  {
+   "product": "beam",
+   "name_fa": "تیرآهن",
+   "stage": "long",
+   "price": null,
+   "price_ym": null,
+   "change_pct": null,
+   "ratio_to_ref": null,
+   "official": null,
+   "last_week_price": null,
+   "last_week_date": null,
+   "volume": null
+  },
+  {
+   "product": "sections",
+   "name_fa": "نبشی و ناودانی",
+   "stage": "long",
+   "price": null,
+   "price_ym": null,
+   "change_pct": null,
+   "ratio_to_ref": null,
+   "official": null,
+   "last_week_price": null,
+   "last_week_date": null,
+   "volume": null
+  },
+  {
+   "product": "wire_rod",
+   "name_fa": "مفتول (کلاف)",
+   "stage": "long",
+   "price": null,
+   "price_ym": null,
+   "change_pct": null,
+   "ratio_to_ref": null,
+   "official": null,
+   "last_week_price": null,
+   "last_week_date": null,
+   "volume": null
+  },
+  {
+   "product": "hrc",
+   "name_fa": "ورق گرم",
+   "stage": "flat",
+   "price": 571.43,
+   "price_ym": "1405/08",
+   "change_pct": null,
+   "ratio_to_ref": 1.460916,
+   "official": null,
+   "last_week_price": null,
+   "last_week_date": null,
+   "volume": 100.0
+  },
+  {
+   "product": "crc",
+   "name_fa": "ورق سرد",
+   "stage": "flat",
+   "price": null,
+   "price_ym": null,
+   "change_pct": null,
+   "ratio_to_ref": null,
+   "official": null,
+   "last_week_price": null,
+   "last_week_date": null,
+   "volume": null
+  },
+  {
+   "product": "galvanized",
+   "name_fa": "ورق گالوانیزه (پوشش‌دار)",
+   "stage": "flat",
+   "price": null,
+   "price_ym": null,
+   "change_pct": null,
+   "ratio_to_ref": null,
+   "official": null,
+   "last_week_price": null,
+   "last_week_date": null,
+   "volume": null
+  },
+  {
+   "product": "pipe",
+   "name_fa": "لوله فولادی",
+   "stage": "pipe",
+   "price": null,
+   "price_ym": null,
+   "change_pct": null,
+   "ratio_to_ref": null,
+   "official": null,
+   "last_week_price": null,
+   "last_week_date": null,
+   "volume": null
+  }
+ ],
+ "links": [
+  {
+   "code": "ore_to_concentrate",
+   "name_fa": "تولید کنسانتره",
+   "output": "concentrate",
+   "inputs": [
+    {
+     "product": "ore",
+     "tons_per_ton": 1.8
+    }
+   ],
+   "spread": null,
+   "energy_cost": null,
+   "margin": null,
+   "margin_pct": null,
+   "ym": null
+  },
+  {
+   "code": "concentrate_to_pellet",
+   "name_fa": "گندله‌سازی",
+   "output": "pellet",
+   "inputs": [
+    {
+     "product": "concentrate",
+     "tons_per_ton": 1.02
+    }
+   ],
+   "spread": null,
+   "energy_cost": null,
+   "margin": null,
+   "margin_pct": null,
+   "ym": null
+  },
+  {
+   "code": "pellet_to_dri",
+   "name_fa": "احیا مستقیم",
+   "output": "dri",
+   "inputs": [
+    {
+     "product": "pellet",
+     "tons_per_ton": 1.45
+    }
+   ],
+   "spread": 100.0,
+   "energy_cost": 36.51,
+   "margin": 63.49,
+   "margin_pct": 26.67,
+   "ym": "1405/08"
+  },
+  {
+   "code": "dri_to_billet",
+   "name_fa": "فولادسازی (شمش)",
+   "output": "billet",
+   "inputs": [
+    {
+     "product": "dri",
+     "tons_per_ton": 1.02
+    },
+    {
+     "product": "scrap",
+     "tons_per_ton": 0.15
+    }
+   ],
+   "spread": null,
+   "energy_cost": null,
+   "margin": null,
+   "margin_pct": null,
+   "ym": null
+  },
+  {
+   "code": "dri_to_slab",
+   "name_fa": "فولادسازی (اسلب)",
+   "output": "slab",
+   "inputs": [
+    {
+     "product": "dri",
+     "tons_per_ton": 1.02
+    },
+    {
+     "product": "scrap",
+     "tons_per_ton": 0.15
+    }
+   ],
+   "spread": null,
+   "energy_cost": null,
+   "margin": null,
+   "margin_pct": null,
+   "ym": null
+  },
+  {
+   "code": "billet_to_rebar",
+   "name_fa": "نورد میلگرد",
+   "output": "rebar",
+   "inputs": [
+    {
+     "product": "billet",
+     "tons_per_ton": 1.03
+    }
+   ],
+   "spread": 47.02,
+   "energy_cost": 5.68,
+   "margin": 41.35,
+   "margin_pct": 8.68,
+   "ym": "1405/08"
+  },
+  {
+   "code": "billet_to_beam",
+   "name_fa": "نورد تیرآهن",
+   "output": "beam",
+   "inputs": [
+    {
+     "product": "billet",
+     "tons_per_ton": 1.04
+    }
+   ],
+   "spread": null,
+   "energy_cost": null,
+   "margin": null,
+   "margin_pct": null,
+   "ym": null
+  },
+  {
+   "code": "slab_to_hrc",
+   "name_fa": "نورد گرم",
+   "output": "hrc",
+   "inputs": [
+    {
+     "product": "slab",
+     "tons_per_ton": 1.03
+    }
+   ],
+   "spread": 105.48,
+   "energy_cost": 6.11,
+   "margin": 99.36,
+   "margin_pct": 17.39,
+   "ym": "1405/08"
+  },
+  {
+   "code": "hrc_to_crc",
+   "name_fa": "نورد سرد",
+   "output": "crc",
+   "inputs": [
+    {
+     "product": "hrc",
+     "tons_per_ton": 1.05
+    }
+   ],
+   "spread": null,
+   "energy_cost": null,
+   "margin": null,
+   "margin_pct": null,
+   "ym": null
+  },
+  {
+   "code": "crc_to_galvanized",
+   "name_fa": "گالوانیزه",
+   "output": "galvanized",
+   "inputs": [
+    {
+     "product": "crc",
+     "tons_per_ton": 1.0
+    }
+   ],
+   "spread": null,
+   "energy_cost": null,
+   "margin": null,
+   "margin_pct": null,
+   "ym": null
+  },
+  {
+   "code": "hrc_to_pipe",
+   "name_fa": "لوله‌سازی",
+   "output": "pipe",
+   "inputs": [
+    {
+     "product": "hrc",
+     "tons_per_ton": 1.03
+    }
+   ],
+   "spread": null,
+   "energy_cost": null,
+   "margin": null,
+   "margin_pct": null,
+   "ym": null
+  }
+ ]
+}

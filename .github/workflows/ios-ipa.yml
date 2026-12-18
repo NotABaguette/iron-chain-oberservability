@@ -1,0 +1,215 @@
+name: ios-ipa
+
+# Builds and tests the iPhone app in ios/ and produces UNSIGNED IPAs for sideloading (no Apple
+# Developer account needed; the sideloading tool re-signs with your own Apple ID). Nothing is
+# signed here and no secrets are used. Runs on every push to ios-app that touches ios/, or by hand.
+#  - IronChain.ipa             HTTPS servers + local-network names (NSAllowsLocalNetworking)
+#  - IronChain-allow-http.ipa  same app with NSAllowsArbitraryLoads (plain HTTP to a LAN/Tailscale IP)
+# Both are kept as a workflow artifact (14 days) and attached to a GitHub pre-release
+# (tag ios-YYYYMMDD-<sha>), which downloads fine from Safari or the GitHub app on an iPhone.
+on:
+  push:
+    branches: [ios-app]
+    paths: ["ios/**", ".github/workflows/ios-ipa.yml"]
+  workflow_dispatch:
+    inputs:
+      default_server:
+        description: "Server address prefilled on first launch, e.g. https://orechain.example.com (blank = none)"
+        required: false
+
+permissions:
+  contents: write   # create the GitHub pre-release with the IPAs
+
+concurrency:
+  group: ios-ipa-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  ipa:
+    runs-on: macos-15
+    timeout-minutes: 60
+    env:
+      DEFAULT_SERVER: ${{ inputs.default_server || '' }}
+    defaults:
+      run:
+        working-directory: ios
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Select Xcode 26 (iOS 26 SDK for Liquid Glass; newest 26.x installed)
+        run: |
+          ls -d /Applications/Xcode_*.app
+          x="$(ls -d /Applications/Xcode_26*.app 2>/dev/null | grep -v -i beta | sort -V | tail -1)"
+          test -n "$x" || { echo "::error::no Xcode 26 on this runner (the app uses iOS 26 APIs)"; exit 1; }
+          echo "DEVELOPER_DIR=$x/Contents/Developer" >> "$GITHUB_ENV"
+          echo "Using $x"
+
+      - name: Toolchain versions
+        run: |
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+
+      - name: Install XcodeGen and generate project
+        run: |
+          brew install xcodegen
+          xcodegen --version
+          xcodegen generate
+
+      - name: Unit tests (iOS Simulator)
+        run: |
+          set -o pipefail
+          sdk="$(xcrun --sdk iphonesimulator --show-sdk-version)"
+          echo "Simulator SDK: $sdk"
+          udid="$(xcrun simctl list devices available -j | python3 -c '
+          import json,sys
+          sdk=tuple(int(x) for x in sys.argv[1].split("."))[:2]
+          d=json.load(sys.stdin)["devices"]
+          best=None
+          for rt,devs in d.items():
+              if "iOS" not in rt: continue
+              v=tuple(int(x) for x in rt.split("iOS-")[-1].split("-") if x.isdigit())
+              if v[:2]>sdk: continue
+              for dv in devs:
+                  if not dv["name"].startswith("iPhone"): continue
+                  # Prefer the iPhone 17 Pro Max (the owner phone), then the newest runtime.
+                  key=(v, dv["name"]=="iPhone 17 Pro Max", "Pro Max" in dv["name"])
+                  if best is None or key>best[0]: best=(key,dv["udid"],dv["name"],rt)
+          sys.stderr.write("chosen: %s\n" % (best,))
+          print(best[1] if best else "")
+          ' "$sdk")"
+          test -n "$udid" || { echo "::error::no iPhone simulator available"; xcrun simctl list devices available; exit 1; }
+          echo "Simulator: $udid"
+          echo "SIM_UDID=$udid" >> "$GITHUB_ENV"
+          xcodebuild test \
+            -project IronChain.xcodeproj \
+            -scheme IronChain \
+            -destination "id=$udid" \
+            -derivedDataPath "$RUNNER_TEMP/DerivedDataTest" \
+            -resultBundlePath "$RUNNER_TEMP/tests.xcresult" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            2>&1 | tee "$RUNNER_TEMP/test.log" | grep -E "error:|Test Case .* (passed|failed)|Executed|TEST (SUCCEEDED|FAILED)|\*\* TEST" || true
+          grep -q "TEST SUCCEEDED" "$RUNNER_TEMP/test.log"
+
+      - name: Screenshots of every page (iOS Simulator, demo mode)
+        run: |
+          set -o pipefail
+          udid="$SIM_UDID"
+          xcrun simctl boot "$udid" || true
+          xcrun simctl bootstatus "$udid" -b || true
+          xcrun simctl ui "$udid" appearance light || true
+          xcrun simctl status_bar "$udid" override --time 9:41 --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3 || true
+          xcodebuild test \
+            -project IronChain.xcodeproj \
+            -scheme IronChainScreenshots \
+            -destination "id=$udid" \
+            -derivedDataPath "$RUNNER_TEMP/DerivedDataTest" \
+            -resultBundlePath "$RUNNER_TEMP/shots.xcresult" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            2>&1 | tee "$RUNNER_TEMP/shots.log" | grep -E "error:|failed|Executed|TEST (SUCCEEDED|FAILED)" || true
+          shots="$RUNNER_TEMP/screenshots"
+          rm -rf "$shots" "$RUNNER_TEMP/shots-export" "$RUNNER_TEMP/shots-tree"; mkdir -p "$shots" "$RUNNER_TEMP/shots-export" "$RUNNER_TEMP/shots-tree"
+          xcrun xcresulttool export attachments --path "$RUNNER_TEMP/shots.xcresult" --output-path "$RUNNER_TEMP/shots-export" || true
+          python3 - "$RUNNER_TEMP/shots-export" "$shots" "$RUNNER_TEMP/shots-tree" <<'PY'
+          import json, os, re, shutil, sys
+          src, dst, tree = sys.argv[1], sys.argv[2], sys.argv[3]
+          man = os.path.join(src, "manifest.json")
+          items = []
+          if os.path.exists(man):
+              for t in json.load(open(man)):
+                  items += t.get("attachments", [])
+          n = 0
+          for a in items:
+              f = a.get("exportedFileName")
+              name = a.get("suggestedHumanReadableName") or f
+              if not f or not os.path.exists(os.path.join(src, f)):
+                  continue
+              base = re.sub(r"_\d+_[0-9A-Fa-f-]{36}(?=\.\w+$)", "", name)
+              if not base.lower().endswith(".png"):
+                  base += ".png"
+              shutil.copy(os.path.join(src, f), os.path.join(dst, base)); n += 1
+              mode, _, rest = base.partition("-")
+              os.makedirs(os.path.join(tree, mode), exist_ok=True)
+              shutil.copy(os.path.join(src, f), os.path.join(tree, mode, rest))
+          print("exported", n, "screenshots")
+          PY
+          ls -la "$shots"
+          (cd "$RUNNER_TEMP/shots-tree" && zip -qry "$RUNNER_TEMP/IronChain-screenshots.zip" .)
+          test "$(ls "$shots" | wc -l)" -ge 38 || { echo "::error::too few screenshots"; exit 1; }
+          grep -q "TEST SUCCEEDED" "$RUNNER_TEMP/shots.log"
+
+      - name: Build for iPhone (Release, unsigned)
+        run: |
+          set -o pipefail
+          xcodebuild build \
+            -project IronChain.xcodeproj \
+            -scheme IronChain \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination "generic/platform=iOS" \
+            -derivedDataPath "$RUNNER_TEMP/DerivedData" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            ${DEFAULT_SERVER:+IRONCHAIN_DEFAULT_SERVER="$DEFAULT_SERVER"} \
+            2>&1 | tee "$RUNNER_TEMP/build.log" | grep -E "error:|warning: .*IronChain|BUILD (SUCCEEDED|FAILED)" || true
+          grep -q "BUILD SUCCEEDED" "$RUNNER_TEMP/build.log"
+
+      - name: Package the unsigned IPAs
+        run: |
+          app="$(find "$RUNNER_TEMP/DerivedData/Build/Products/Release-iphoneos" -maxdepth 1 -name '*.app' | head -1)"
+          test -n "$app" || { echo "::error::no .app built"; exit 1; }
+          name="$(basename "$app")"
+          out="$RUNNER_TEMP/ipa"
+          rm -rf "$out"; mkdir -p "$out/https/Payload" "$out/http/Payload"
+          cp -R "$app" "$out/https/Payload/"
+          cp -R "$app" "$out/http/Payload/"
+          plist="$out/http/Payload/$name/Info.plist"
+          plutil -replace NSAppTransportSecurity.NSAllowsArbitraryLoads -bool YES "$plist"
+          (cd "$out/https" && zip -qry ../IronChain.ipa Payload)
+          (cd "$out/http" && zip -qry ../IronChain-allow-http.ipa Payload)
+          echo "== Info.plist (https build) =="
+          plutil -p "$out/https/Payload/$name/Info.plist" | grep -E "CFBundleIdentifier|CFBundleShortVersionString|CFBundleVersion|MinimumOSVersion|IronChainDefaultServer|NSAllows|UIAppFonts" || true
+          echo "== ATS (allow-http build) =="
+          plutil -extract NSAppTransportSecurity xml1 -o - "$plist"
+          ls "$out/https/Payload/$name" | grep -E "ttf|demo.json|Assets.car" || true
+          (cd "$out" && shasum -a 256 IronChain.ipa IronChain-allow-http.ipa | tee sha256.txt)
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: IronChain-unsigned-ipa-and-screenshots
+          path: |
+            ${{ runner.temp }}/ipa/IronChain.ipa
+            ${{ runner.temp }}/ipa/IronChain-allow-http.ipa
+            ${{ runner.temp }}/ipa/sha256.txt
+            ${{ runner.temp }}/screenshots/*.png
+            ${{ runner.temp }}/IronChain-screenshots.zip
+          retention-days: 14
+          if-no-files-found: error
+
+      - name: Attach the IPAs to a GitHub pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          short="${GITHUB_SHA::7}"
+          tag="ios-$(date -u +%Y%m%d)-$short"
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            tag="$tag-$GITHUB_RUN_NUMBER"
+          fi
+          gh release create "$tag" "$RUNNER_TEMP/ipa/IronChain.ipa" "$RUNNER_TEMP/ipa/IronChain-allow-http.ipa" "$RUNNER_TEMP/IronChain-screenshots.zip" "$RUNNER_TEMP"/screenshots/*.png \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --title "IronChain iOS (unsigned) $tag" \
+            --notes "Unsigned IPAs for sideloading, built from ${GITHUB_SHA}. IronChain.ipa: HTTPS (and .local names). IronChain-allow-http.ipa: also plain HTTP (LAN/Tailscale IP). sha256: $(tr '\n' ' ' < "$RUNNER_TEMP/ipa/sha256.txt"). See ios/README.md." \
+            --prerelease
+          echo "Release: https://github.com/$GITHUB_REPOSITORY/releases/tag/$tag"
+
+      - name: Upload logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-logs
+          path: |
+            ${{ runner.temp }}/test.log
+            ${{ runner.temp }}/build.log
+            ${{ runner.temp }}/shots.log
+          retention-days: 7
+          if-no-files-found: ignore

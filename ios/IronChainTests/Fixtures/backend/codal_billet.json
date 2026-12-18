@@ -1,0 +1,40 @@
+{
+ "x": [
+  "1405/07",
+  "1405/08"
+ ],
+ "rows": [
+  {
+   "ym": "1405/07",
+   "domestic_rate": 723272497.0,
+   "domestic_qty": 88555.0,
+   "export_rate": null,
+   "export_qty": null,
+   "blend_rate": 723272497.0,
+   "usd_free": 1000000.0,
+   "domestic_rate_usd": 723.27,
+   "export_rate_usd": null,
+   "blend_rate_usd": 723.27,
+   "prod_qty": 86342.0,
+   "tracing_no": null,
+   "url": null,
+   "is_amendment": false
+  },
+  {
+   "ym": "1405/08",
+   "domestic_rate": 821402507.0,
+   "domestic_qty": 126117.0,
+   "export_rate": 753318460.0,
+   "export_qty": 17145.0,
+   "blend_rate": 813254492.0,
+   "usd_free": 2100000.0,
+   "domestic_rate_usd": 391.14,
+   "export_rate_usd": 358.72,
+   "blend_rate_usd": 387.26,
+   "prod_qty": 176818.0,
+   "tracing_no": 1643680,
+   "url": "https://www.codal.ir/x",
+   "is_amendment": false
+  }
+ ]
+}
