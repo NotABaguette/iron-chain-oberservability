@@ -2,14 +2,16 @@ name: ios-ipa
 
 # Builds and tests the iPhone app in ios/ and produces UNSIGNED IPAs for sideloading (no Apple
 # Developer account needed; the sideloading tool re-signs with your own Apple ID). Nothing is
-# signed here and no secrets are used. Runs on every push to ios-app that touches ios/, or by hand.
+# signed here and no secrets are used. Runs on every push to ios-app or the session branch that
+# touches ios/, or by hand. A push whose last commit message contains "[fast]" runs only the unit
+# tests and the Release build (no screenshots, no pre-release), for quick iterations.
 #  - IronChain.ipa             HTTPS servers + local-network names (NSAllowsLocalNetworking)
 #  - IronChain-allow-http.ipa  same app with NSAllowsArbitraryLoads (plain HTTP to a LAN/Tailscale IP)
 # Both are kept as a workflow artifact (14 days) and attached to a GitHub pre-release
 # (tag ios-YYYYMMDD-<sha>), which downloads fine from Safari or the GitHub app on an iPhone.
 on:
   push:
-    branches: [ios-app]
+    branches: [ios-app, claude/compassionate-keller-v8uy3z]
     paths: ["ios/**", ".github/workflows/ios-ipa.yml"]
   workflow_dispatch:
     inputs:
@@ -30,6 +32,7 @@ jobs:
     timeout-minutes: 60
     env:
       DEFAULT_SERVER: ${{ inputs.default_server || '' }}
+      FAST: ${{ contains(github.event.head_commit.message || '', '[fast]') && '1' || '' }}
     defaults:
       run:
         working-directory: ios
@@ -91,6 +94,7 @@ jobs:
           grep -q "TEST SUCCEEDED" "$RUNNER_TEMP/test.log"
 
       - name: Screenshots of every page (iOS Simulator, demo mode)
+        if: env.FAST != '1'
         run: |
           set -o pipefail
           udid="$SIM_UDID"
@@ -186,6 +190,7 @@ jobs:
           if-no-files-found: error
 
       - name: Attach the IPAs to a GitHub pre-release
+        if: env.FAST != '1'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
