@@ -2,6 +2,7 @@
 # secrets, logs, locks and SQLite side files are not.
 data/secret.key
 data/logs/
+data/audit/
 data/*.lock
 data/*.pid
 data/*.db-wal
