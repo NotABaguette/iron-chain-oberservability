@@ -21,10 +21,11 @@ EVIDENCE_SOURCE = "global_evidence"
 class GlobalImportError(ValueError):
     """A refused import; ``message_fa`` is the Persian ``detail``, ``status`` the HTTP code."""
 
-    def __init__(self, message_fa: str, status: int = 422):
+    def __init__(self, message_fa: str, status: int = 422, code: str | None = None):
         super().__init__(message_fa)
         self.message_fa = message_fa
         self.status = status
+        self.code = code  # duplicate | empty | layout | None
 
 
 def iso_utc(dt: datetime | None) -> str | None:

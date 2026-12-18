@@ -313,7 +313,7 @@ def _refuse_duplicate(session: Session, sha: str) -> None:
     if old is not None:
         raise GlobalImportError(
             f"این فایل قبلاً وارد شده است (ورود شمارهٔ {old.id}، {clock.tehran_day(old.imported_at)}، "
-            f"به‌دست {old.imported_by})؛ چیزی تغییر نکرد.", 409)
+            f"به‌دست {old.imported_by})؛ چیزی تغییر نکرد.", 409, "duplicate")
 
 
 def _refuse_empty(items: list[Item], unknown: set[str]) -> None:
@@ -326,7 +326,7 @@ def _refuse_empty(items: list[Item], unknown: set[str]) -> None:
         parts.append("نماد ناشناخته: " + "، ".join(sorted(unknown)[:5]))
     raise GlobalImportError("هیچ ردیف قابل‌ثبتی در فایل نیست؛ چیزی ذخیره نشد ("
                             + "؛ ".join(parts) + ")" + (f". نمونه: {first}" if first else "."),
-                            422)
+                            422, "empty")
 
 
 def _store(session: Session, items: list[Item], unknown: set[str], *, kind: str,

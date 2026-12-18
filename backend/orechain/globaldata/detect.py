@@ -338,4 +338,4 @@ def detect(sheets: list[Sheet], preset: str, catalog: Catalog) -> Detected:
     raise GlobalImportError(
         f"ساختار فایل برای «{PRESET_INFO[preset]['name_fa']}» شناخته نشد. ستون‌های یافت‌شده: "
         f"{listed}. فایل باید یا ستون‌های نماد، تاریخ و مقدار (یا Low/Mid/High/Close) داشته "
-        f"باشد، یا یک ستون تاریخ و برای هر نماد یک ستون.", 422)
+        f"باشد، یا یک ستون تاریخ و برای هر نماد یک ستون.", 422, "layout")

@@ -17,6 +17,9 @@ modules exist. Each target is a function ``run(args: argparse.Namespace) -> int 
     collect codal [--ticker T] [--max-pages N] [--since YM]
                                                        -> orechain.collectors.codal_search:run
         args.ticker: str | None, args.max_pages: int | None, args.since: "1404/01" | None
+    collect global [--source worldbank|fred|ecb] [--full]
+                                                       -> orechain.globaldata.collectors:run
+        args.source: str | None (None = all three), args.full: bool
     parse codal [--ticker T] [--reparse]               -> orechain.parsers.codal:run
         args.ticker: str | None, args.reparse: bool
     map [--source ime|codal]                           -> orechain.mapping.apply:run
@@ -24,7 +27,8 @@ modules exist. Each target is a function ``run(args: argparse.Namespace) -> int 
     audit [--source ime|codal|fx] [--refetch N]        -> orechain.audit:run
         args.source: "ime" | "codal" | "fx" | None (None = all), args.refetch: int (0 = no network)
     scheduler [--once] [--job NAME] [--status]         -> orechain.scheduler:run
-        args.once: bool, args.job: "fx" | "ime" | "codal" | "map" | "audit" | None, args.status: bool
+        args.once: bool, args.job: "fx" | "ime" | "codal" | "map" | "audit" | "global" | None,
+        args.status: bool
     serve [--host H] [--port P] [--reload]             -> orechain.api.app:run
         args.host, args.port: default from settings; args.reload: bool
     mcp [--user NAME]                                  -> orechain.mcp.stdio:run
@@ -289,6 +293,12 @@ def build_parser() -> argparse.ArgumentParser:
     codal.add_argument("--max-pages", type=int)
     codal.add_argument("--since", type=_ym, help="Jalali month, e.g. 1404/01")
     codal.set_defaults(func=delegate("orechain.collectors.codal_search"))
+    glob = cs.add_parser("global", help="free global sources: World Bank Pink Sheet, FRED, ECB")
+    glob.add_argument("--source", choices=["worldbank", "fred", "ecb"],
+                      help="only this source (default: all three)")
+    glob.add_argument("--full", action="store_true",
+                      help="fetch the whole history instead of the last two months")
+    glob.set_defaults(func=delegate("orechain.globaldata.collectors"))
 
     parse = sub.add_parser("parse", help="parse fetched raw documents")
     ps = parse.add_subparsers(dest="parse_command", required=True)
@@ -309,7 +319,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     sch = sub.add_parser("scheduler", help="run the collection scheduler (long-running)")
     sch.add_argument("--once", action="store_true", help="run every enabled job once and exit")
-    sch.add_argument("--job", choices=["fx", "ime", "codal", "map", "audit"],
+    sch.add_argument("--job", choices=["fx", "ime", "codal", "map", "audit", "global"],
                      help="run only this job, once, and exit")
     sch.add_argument("--status", action="store_true",
                      help="print last run and next slot per job, run nothing")

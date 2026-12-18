@@ -53,7 +53,7 @@ class Stubs:
 
 def test_config_defaults_and_env(tmp_path):
     c = sch.load_config(env={}, data_dir=tmp_path, env_file=None)
-    assert c.enabled == ("fx", "ime", "codal", "map", "audit")
+    assert c.enabled == ("fx", "ime", "codal", "map", "audit", "global")
     assert [t.strftime("%H:%M") for t in c.jobs["fx"].times] == ["09:30", "13:30", "17:30"]
     assert [t.strftime("%H:%M") for t in c.jobs["audit"].times] == ["23:00"]
     assert c.jobs["audit"].days is None and c.audit_refetch == 5
