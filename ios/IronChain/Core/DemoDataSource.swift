@@ -9,12 +9,19 @@ final class DemoDataSource: DataSource {
     private let raw: [String: Any]
     private var dataCache: [String: Data] = [:]
     private let lock = NSLock()
+    /// The playable demo game (DemoData/game.json); nil when the file is missing or unreadable.
+    let game: DemoGame?
     var isDemo: Bool { true }
 
-    init(bundle: Bundle = Bundle(for: DemoDataSource.self)) {
-        let url = bundle.url(forResource: "demo", withExtension: "json")
-        let data = url.flatMap { try? Data(contentsOf: $0) } ?? Data("{}".utf8)
+    convenience init(bundle: Bundle = Bundle(for: DemoDataSource.self)) {
+        self.init(demoURL: bundle.url(forResource: "demo", withExtension: "json"),
+                  gameURL: bundle.url(forResource: "game", withExtension: "json"))
+    }
+
+    init(demoURL: URL?, gameURL: URL?, clock: @escaping () -> Date = { Date() }) {
+        let data = demoURL.flatMap { try? Data(contentsOf: $0) } ?? Data("{}".utf8)
         raw = ((try? JSONSerialization.jsonObject(with: data)) as? [String: Any]) ?? [:]
+        game = gameURL.flatMap { try? Data(contentsOf: $0) }.flatMap { try? DemoGame(data: $0, clock: clock) }
     }
 
     var keys: [String] { Array(raw.keys) }
@@ -196,4 +203,129 @@ final class DemoDataSource: DataSource {
         return await wrap(Array(r.prefix(limit)))
     }
     func adminUsers() async throws -> Loaded<[AdminUser]> { try await wrap(decoded("admin_users")) }
+
+    // MARK: game & mobile (DemoGame over game.json)
+
+    private func playable() throws -> DemoGame {
+        guard let game else { throw APIError.http(404, "داده نمونه بازی (game.json) در برنامه نیست.") }
+        return game
+    }
+
+    func gameToday(since: String?) async throws -> Loaded<GameToday> {
+        let g = try playable()
+        return await wrap(g.todaySnapshot(since: since))
+    }
+
+    func gameBrief(day: String) async throws -> BriefResult {
+        let g = try playable()
+        let r = try g.brief(day: day)
+        return await wrap(r).value
+    }
+
+    func gameAnswer(questionID: String, choice: String, ms: Int) async throws -> AnswerResult {
+        let g = try playable()
+        let r = try g.answer(questionID: questionID, choice: choice, ms: ms)
+        return await wrap(r).value
+    }
+
+    func gamePredict(target: String, direction: String, stake: Int) async throws -> PredictResult {
+        let g = try playable()
+        let r = try g.predict(target: target, direction: direction, stake: stake)
+        return await wrap(r).value
+    }
+
+    func gameProfile() async throws -> Loaded<GameProfileResponse> {
+        let r = try playable().profile()
+        return await wrap(r)
+    }
+
+    func leaderboard(period: String) async throws -> Loaded<LeaderboardResponse> {
+        let r = try playable().leaderboard(period: period)
+        return await wrap(r)
+    }
+
+    func opportunities(family: String?, limit: Int) async throws -> Loaded<OpportunitiesResponse> {
+        let r = try playable().opportunities(family: family, limit: limit)
+        return await wrap(r)
+    }
+
+    func quality() async throws -> Loaded<QualityResponse> {
+        let r = try playable().quality()
+        return await wrap(r)
+    }
+
+    func provenance(_ ref: ProvRef) async throws -> Loaded<Provenance> {
+        if let p = game?.provenance(ref) { return await wrap(p) }
+        return await wrap(try syntheticProvenance(ref))
+    }
+
+    /// Provenance for a demo number without a stored sample: the value is looked up in demo.json
+    /// and the method described; there is no evidence behind demo numbers.
+    func syntheticProvenance(_ r: ProvRef) throws -> Provenance {
+        let meta: Meta? = try? decoded("meta")
+        func pname(_ c: String?) -> String { c.map { meta?.productName($0) ?? $0 } ?? Fmt.dash }
+        func sname(_ c: String?) -> String { Fmt.codeText(Fmt.sourceLabel, c) }
+        func at(_ s: Series?, _ x: [String], _ key: String?) -> Double? {
+            guard let s, let key, let i = x.firstIndex(of: key), i < s.data.count else { return nil }
+            return s.data[i]
+        }
+        let ym = r["ym"] ?? r["day"].map { YM.of($0) }
+        let period = ProvPeriod(ym: ym, from: nil, to: nil, day: r["day"])
+        let note = " (داده نمونه؛ شواهد معاملات در حالت نمونه نیست)"
+        switch r.kind {
+        case "price":
+            let src = r["source"] ?? "ime"
+            let p: PriceSeriesResponse? = try? decoded("prices_" + src + "_rial_month")
+            let v = at(p?.series.first { $0.key == r["product"] }, p?.x ?? [], ym)
+            return Provenance(kind: "price", titleFa: "قیمت " + pname(r["product"]) + "، " + sname(src) + "، " + Fmt.jDate(ym),
+                              value: v, unit: "rial_per_ton", methodFa: "میانگین وزنی معاملات ماه (ارزش ÷ تناژ)" + note,
+                              source: ProvSource(code: src, nameFa: sname(src), url: nil), period: period, updatedAt: nil,
+                              evidence: nil, components: [], links: [])
+        case "fx":
+            let f: FxResponse? = try? decoded(r["day"] != nil ? "fx_day" : "fx_month")
+            let v = at(f?.series.first { $0.key == (r["fx"] ?? "free") }, f?.x ?? [], r["day"] ?? ym)
+            let name = r["fx"] == "nima" ? "دلار نیما" : "دلار آزاد"
+            return Provenance(kind: "fx", titleFa: name + "، " + Fmt.jDate(r["day"] ?? ym), value: v, unit: "rial",
+                              methodFa: (r["day"] != nil ? "نرخ پایانی روز" : "میانگین نرخ‌های روزانه ماه") + note,
+                              source: ProvSource(code: "fx", nameFa: "TGJU", url: "https://www.tgju.org/"), period: period,
+                              updatedAt: nil, evidence: nil, components: [], links: [])
+        case "ratio":
+            let src = r["source"] ?? "ime", ref = r["ref"] ?? "codal_domestic"
+            let rr: RatiosRefResponse? = try? decoded("ratios_ref_" + src + "_" + ref)
+            let v = at(rr?.series.first { $0.key == r["product"] }, rr?.x ?? [], ym)
+            return Provenance(kind: "ratio", titleFa: "نسبت " + pname(r["product"]) + " به " + Fmt.label(Fmt.refLabel, ref) + "، " + Fmt.jDate(ym),
+                              value: v, unit: "ratio", methodFa: "قیمت محصول ÷ نرخ شمش مرجع در همان ماه" + note,
+                              source: ProvSource(code: src, nameFa: sname(src), url: nil), period: period, updatedAt: nil,
+                              evidence: Evidence(type: "computed", rows: []),
+                              components: [ProvComponent(labelFa: "قیمت " + pname(r["product"]), value: nil, unit: "rial_per_ton",
+                                                         ref: .price(product: r["product"] ?? "", source: src, ym: ym))],
+                              links: [])
+        case "margin":
+            let src = r["source"] ?? "ime", method = r["method"] ?? "norm"
+            let m: MarginsResponse? = try? decoded("margins_" + src + "_" + method + "_rial")
+            let l = m?.links.first { $0.code == r["link"] }
+            let i = ym.flatMap { m?.x.firstIndex(of: $0) }
+            func pick(_ a: [Double?]?) -> Double? { guard let a, let i, i < a.count else { return nil }; return a[i] }
+            return Provenance(kind: "margin", titleFa: "حاشیه " + (l?.nameFa ?? r["link"] ?? "") + "، " + Fmt.jDate(ym),
+                              value: pick(l?.margin), unit: "rial_per_ton",
+                              methodFa: "اختلاف قیمت (خروجی − Σ ضریب × ورودی) − هزینه انرژی (گاز × تعرفه + برق × تعرفه)" + note,
+                              source: ProvSource(code: src, nameFa: sname(src), url: nil), period: period, updatedAt: nil,
+                              evidence: Evidence(type: "computed", rows: []),
+                              components: [ProvComponent(labelFa: "اختلاف قیمت", value: pick(l?.spread), unit: "rial_per_ton", ref: nil),
+                                           ProvComponent(labelFa: "هزینه انرژی", value: pick(l?.energy), unit: "rial_per_ton", ref: nil)],
+                              links: [])
+        case "codal":
+            let c: CodalBilletResponse? = try? decoded("codal_billet")
+            let row = c?.rows.first { $0.ym == ym }
+            let name = meta?.companies.first { $0.ticker == r["ticker"] }?.nameFa ?? r["ticker"] ?? ""
+            return Provenance(kind: "codal", titleFa: "نرخ فروش " + name + "، " + Fmt.jDate(ym),
+                              value: r["ticker"] == "فخوز" ? row?.domesticRate : nil, unit: "rial_per_ton",
+                              methodFa: "مبلغ فروش ÷ مقدار فروش در گزارش فعالیت ماهانه" + note,
+                              source: ProvSource(code: "codal", nameFa: "کدال", url: "https://www.codal.ir/"), period: period,
+                              updatedAt: nil, evidence: nil, components: [],
+                              links: (row?.url).map { [ProvLink(labelFa: "نامه در کدال", url: $0)] } ?? [])
+        default:
+            throw APIError.http(404, "برای این عدد منبعی ثبت نشده است.")
+        }
+    }
 }

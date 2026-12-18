@@ -1,0 +1,173 @@
+{
+ "question_id": "d-1405/09/15-3",
+ "correct": true,
+ "correct_choice": "c",
+ "explanation_fa": "نورد سرد از ۷٫۵٪ به ۱۰٫۶٪ رسید (۳٫۱ واحد بیشتر). فولادسازی شمش ۵٫۷ و اسلب ۴٫۳ واحد افت کردند و نورد میلگرد ۳٫۷ واحد.",
+ "chart": {
+  "x": [
+   "1405/03",
+   "1405/04",
+   "1405/05",
+   "1405/06",
+   "1405/07",
+   "1405/08"
+  ],
+  "series": [
+   {
+    "key": "hrc_to_crc",
+    "name_fa": "نورد سرد",
+    "data": [
+     3.43,
+     -0.83,
+     2.32,
+     5.47,
+     7.49,
+     10.55
+    ]
+   },
+   {
+    "key": "billet_to_rebar",
+    "name_fa": "نورد میلگرد",
+    "data": [
+     10.43,
+     8.51,
+     11.24,
+     6.4,
+     10.79,
+     7.1
+    ]
+   },
+   {
+    "key": "dri_to_billet",
+    "name_fa": "فولادسازی (شمش)",
+    "data": [
+     37.42,
+     36.4,
+     33.52,
+     33.25,
+     34.86,
+     29.19
+    ]
+   },
+   {
+    "key": "dri_to_slab",
+    "name_fa": "فولادسازی (اسلب)",
+    "data": [
+     42.24,
+     41.27,
+     37.67,
+     38.33,
+     40.18,
+     35.87
+    ]
+   }
+  ],
+  "unit": "pct"
+ },
+ "provenance": [
+  {
+   "kind": "margin",
+   "link": "hrc_to_crc",
+   "method": "norm",
+   "source": "ime",
+   "ym": "1405/08"
+  },
+  {
+   "kind": "margin",
+   "link": "dri_to_billet",
+   "method": "norm",
+   "source": "ime",
+   "ym": "1405/08"
+  }
+ ],
+ "xp": 35,
+ "speed_bonus": 5,
+ "skill": {
+  "area": "margins",
+  "rating_before": 968,
+  "rating_after": 988
+ },
+ "profile": {
+  "username": "demo",
+  "xp": 303,
+  "level": 3,
+  "level_title_fa": "معامله‌گر",
+  "level_floor_xp": 300,
+  "next_level_xp": 600,
+  "streak": 7,
+  "best_streak": 9,
+  "freezes": 2,
+  "played_today": true,
+  "placement_done": true,
+  "skills": [
+   {
+    "area": "prices",
+    "name_fa": "قیمت‌ها",
+    "rating": 1064,
+    "answered": 14,
+    "correct": 10
+   },
+   {
+    "area": "ratios",
+    "name_fa": "نسبت‌ها",
+    "rating": 1012,
+    "answered": 11,
+    "correct": 7
+   },
+   {
+    "area": "margins",
+    "name_fa": "حاشیه‌ها",
+    "rating": 968,
+    "answered": 9,
+    "correct": 4
+   },
+   {
+    "area": "companies",
+    "name_fa": "شرکت‌ها",
+    "rating": 1003,
+    "answered": 7,
+    "correct": 4
+   },
+   {
+    "area": "fx",
+    "name_fa": "دلار",
+    "rating": 1041,
+    "answered": 8,
+    "correct": 6
+   }
+  ],
+  "badges_count": 6,
+  "league_points_week": 140
+ },
+ "missions": [
+  {
+   "id": "brief",
+   "title_fa": "خلاصه ۶۰ ثانیه‌ای را ببین",
+   "progress": 1,
+   "target": 1,
+   "xp": 20,
+   "done": true
+  },
+  {
+   "id": "quiz3",
+   "title_fa": "به سه سؤال امروز جواب بده",
+   "progress": 3,
+   "target": 3,
+   "xp": 60,
+   "done": true
+  },
+  {
+   "id": "call",
+   "title_fa": "یک پیش‌بینی ثبت کن",
+   "progress": 0,
+   "target": 1,
+   "xp": 5,
+   "done": false
+  }
+ ],
+ "level_up": {
+  "level": 3,
+  "title_fa": "معامله‌گر"
+ },
+ "badges": []
+}

@@ -1,0 +1,114 @@
+{
+ "kind": "price",
+ "title_fa": "قیمت میلگرد، بورس کالا، آبان ۱۴۰۵",
+ "value": 777074361,
+ "unit": "rial_per_ton",
+ "method_fa": "میانگین وزنی معاملات شاخص میلگرد در ماه (ارزش ÷ تناژ)",
+ "source": {
+  "code": "ime",
+  "name_fa": "بورس کالا",
+  "url": "https://www.ime.co.ir/"
+ },
+ "period": {
+  "ym": "1405/08",
+  "from": "1405/08/01",
+  "to": "1405/08/30",
+  "day": null
+ },
+ "updated_at": "2026-12-06T03:30:00Z",
+ "evidence": {
+  "type": "ime_trades",
+  "count": 47,
+  "shown": 8,
+  "qty_total": 219500,
+  "rows": [
+   {
+    "date": "1405/08/03",
+    "symbol": "میلگرد-ذوب-A3",
+    "goods_name": "میلگرد",
+    "producer": "ذوب آهن اصفهان",
+    "contract_type": "سلف",
+    "qty": 12000,
+    "price": 786400000.0,
+    "value_rial": 9436800000000.0
+   },
+   {
+    "date": "1405/08/10",
+    "symbol": "میلگرد-کاوه-A3",
+    "goods_name": "میلگرد",
+    "producer": "فولاد کاوه جنوب کیش",
+    "contract_type": "نقدی",
+    "qty": 9500,
+    "price": 770900000.0,
+    "value_rial": 7323550000000.0
+   },
+   {
+    "date": "1405/08/17",
+    "symbol": "میلگرد-فخاس-A2",
+    "goods_name": "میلگرد",
+    "producer": "فولاد خراسان",
+    "contract_type": "نقدی",
+    "qty": 8000,
+    "price": 780200000.0,
+    "value_rial": 6241600000000.0
+   },
+   {
+    "date": "1405/08/24",
+    "symbol": "میلگرد-ظفر-A3",
+    "goods_name": "میلگرد",
+    "producer": "فولاد ظفر بناب",
+    "contract_type": "سلف",
+    "qty": 6600,
+    "price": 765400000.0,
+    "value_rial": 5051640000000.0
+   },
+   {
+    "date": "1405/08/06",
+    "symbol": "میلگرد-ذوب-A3",
+    "goods_name": "میلگرد",
+    "producer": "ذوب آهن اصفهان",
+    "contract_type": "نقدی",
+    "qty": 5400,
+    "price": 793400000.0,
+    "value_rial": 4284360000000.0
+   },
+   {
+    "date": "1405/08/13",
+    "symbol": "میلگرد-کاوه-A3",
+    "goods_name": "میلگرد",
+    "producer": "فولاد کاوه جنوب کیش",
+    "contract_type": "نقدی",
+    "qty": 4000,
+    "price": 777100000.0,
+    "value_rial": 3108400000000.0
+   },
+   {
+    "date": "1405/08/20",
+    "symbol": "میلگرد-فخاس-A2",
+    "goods_name": "میلگرد",
+    "producer": "فولاد خراسان",
+    "contract_type": "سلف",
+    "qty": 3300,
+    "price": 772400000.0,
+    "value_rial": 2548920000000.0
+   },
+   {
+    "date": "1405/08/27",
+    "symbol": "میلگرد-ظفر-A3",
+    "goods_name": "میلگرد",
+    "producer": "فولاد ظفر بناب",
+    "contract_type": "نقدی",
+    "qty": 2000,
+    "price": 784100000.0,
+    "value_rial": 1568200000000.0
+   }
+  ]
+ },
+ "components": [],
+ "links": [
+  {
+   "label_fa": "گزارش معاملات بورس کالا",
+   "url": "https://www.ime.co.ir/"
+  }
+ ]
+}

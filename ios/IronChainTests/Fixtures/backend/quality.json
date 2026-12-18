@@ -1,0 +1,411 @@
+{
+ "generated_at": "2026-12-06T04:30:00Z",
+ "overall": "warn",
+ "sources": [
+  {
+   "source": "ime",
+   "name_fa": "بورس کالا",
+   "status": "ok",
+   "last_date": "1405/09/14",
+   "last_run": {
+    "at": "2026-12-06T03:30:00Z",
+    "status": "ok",
+    "rows": 120
+   },
+   "summary_fa": "معاملات تا ۱۴ آذر خوانده شده؛ ۴۰ بازه دوباره خوانده شد و اختلافی نبود.",
+   "issues": [
+    {
+     "level": "info",
+     "code": "thin",
+     "message_fa": "لوله و پروفیل در ۲۴ ماه اخیر معامله شاخص نداشته است.",
+     "detail": {
+      "product": "pipe",
+      "months": 24
+     }
+    }
+   ]
+  },
+  {
+   "source": "codal",
+   "name_fa": "کدال",
+   "status": "warn",
+   "last_date": "1405/09/04",
+   "last_run": {
+    "at": "2026-12-06T02:00:00Z",
+    "status": "ok",
+    "rows": 9
+   },
+   "summary_fa": "گزارش آبان ۸ شرکت خوانده شد؛ نامه فخوز اصلاحیه دارد و یک نامه ذوب به تعویق افتاد.",
+   "issues": [
+    {
+     "level": "warn",
+     "code": "rate_mismatch",
+     "message_fa": "نرخ فروش شمش فخوز در اصلاحیه ۰٫۴٪ با نامه اول فرق دارد.",
+     "detail": {
+      "ticker": "فخوز",
+      "tracing_no": 1643680
+     }
+    },
+    {
+     "level": "info",
+     "code": "format",
+     "message_fa": "نامه ۱۴۰۵/۰۸ ذوب قالب قدیمی دارد و دستی بررسی می‌شود.",
+     "detail": {
+      "ticker": "ذوب"
+     }
+    }
+   ]
+  },
+  {
+   "source": "fx",
+   "name_fa": "دلار",
+   "status": "ok",
+   "last_date": "1405/09/15",
+   "last_run": {
+    "at": "2026-12-06T04:00:00Z",
+    "status": "ok",
+    "rows": 1
+   },
+   "summary_fa": "نرخ آزاد و نیما تا امروز ثبت شده است.",
+   "issues": []
+  },
+  {
+   "source": "bazaar",
+   "name_fa": "بازار آزاد",
+   "status": "warn",
+   "last_date": "1405/08/20",
+   "last_run": null,
+   "summary_fa": "قیمت‌های بازار آزاد دستی وارد می‌شوند و ۲۵ روز است ثبت نشده‌اند.",
+   "issues": [
+    {
+     "level": "warn",
+     "code": "stale",
+     "message_fa": "آخرین قیمت بازار آزاد ۲۰ آبان است.",
+     "detail": {
+      "days": 25
+     }
+    }
+   ]
+  },
+  {
+   "source": "global",
+   "name_fa": "جهانی",
+   "status": "warn",
+   "last_date": "1405/07/30",
+   "last_run": null,
+   "summary_fa": "قیمت‌های جهانی دستی وارد می‌شوند و از مهر ثبت نشده‌اند.",
+   "issues": [
+    {
+     "level": "warn",
+     "code": "stale",
+     "message_fa": "آخرین قیمت جهانی ۳۰ مهر است.",
+     "detail": {
+      "days": 45
+     }
+    }
+   ]
+  },
+  {
+   "source": "national",
+   "name_fa": "آمار ملی",
+   "status": "empty",
+   "last_date": null,
+   "last_run": null,
+   "summary_fa": "هنوز آمار ملی تأییدشده‌ای ثبت نشده است.",
+   "issues": []
+  }
+ ],
+ "completeness": [
+  {
+   "source": "ime",
+   "key": "billet",
+   "name_fa": "شمش",
+   "first": "1400/09",
+   "last": "1405/09",
+   "expected": 61,
+   "present": 61,
+   "pct": 100.0,
+   "missing": []
+  },
+  {
+   "source": "ime",
+   "key": "rebar",
+   "name_fa": "میلگرد",
+   "first": "1400/09",
+   "last": "1405/09",
+   "expected": 61,
+   "present": 61,
+   "pct": 100.0,
+   "missing": []
+  },
+  {
+   "source": "ime",
+   "key": "wire_rod",
+   "name_fa": "کلاف (مفتول)",
+   "first": "1400/09",
+   "last": "1405/09",
+   "expected": 61,
+   "present": 56,
+   "pct": 91.8,
+   "missing": [
+    "1405/01",
+    "1404/05",
+    "1403/12",
+    "1403/03",
+    "1402/09"
+   ]
+  },
+  {
+   "source": "ime",
+   "key": "concentrate",
+   "name_fa": "کنسانتره",
+   "first": "1400/09",
+   "last": "1405/09",
+   "expected": 61,
+   "present": 60,
+   "pct": 98.4,
+   "missing": [
+    "1402/04"
+   ]
+  },
+  {
+   "source": "ime",
+   "key": "pipe",
+   "name_fa": "لوله و پروفیل",
+   "first": "1400/09",
+   "last": "1405/09",
+   "expected": 61,
+   "present": 12,
+   "pct": 19.7,
+   "missing": [
+    "1405/09",
+    "1405/08",
+    "1405/07",
+    "1405/06",
+    "1405/05",
+    "1405/04",
+    "1405/03",
+    "1405/02",
+    "1405/01",
+    "1404/12",
+    "1404/11",
+    "1404/10"
+   ]
+  },
+  {
+   "source": "codal",
+   "key": "فخوز",
+   "name_fa": "فولاد خوزستان",
+   "first": "1397/03",
+   "last": "1405/08",
+   "expected": 102,
+   "present": 98,
+   "pct": 96.1,
+   "missing": [
+    "1399/01",
+    "1398/12",
+    "1398/06",
+    "1397/09"
+   ]
+  },
+  {
+   "source": "fx",
+   "key": "free",
+   "name_fa": "دلار آزاد",
+   "first": "1400/09",
+   "last": "1405/09",
+   "expected": 61,
+   "present": 61,
+   "pct": 100.0,
+   "missing": []
+  },
+  {
+   "source": "bazaar",
+   "key": "rebar",
+   "name_fa": "میلگرد (بازار آزاد)",
+   "first": "1403/01",
+   "last": "1405/08",
+   "expected": 32,
+   "present": 25,
+   "pct": 78.1,
+   "missing": [
+    "1405/09",
+    "1404/11",
+    "1404/06",
+    "1404/02",
+    "1403/09",
+    "1403/05",
+    "1403/02"
+   ]
+  }
+ ],
+ "codal_backfill": [
+  {
+   "ticker": "فخوز",
+   "name_fa": "فولاد خوزستان",
+   "first": "1397/03",
+   "expected": 102,
+   "resolved": 98,
+   "queued": 4,
+   "failed": 0,
+   "needs_review": 1,
+   "identity": "confirmed",
+   "codal_name": "فولاد خوزستان"
+  },
+  {
+   "ticker": "فولاد",
+   "name_fa": "فولاد مبارکه اصفهان",
+   "first": "1397/01",
+   "expected": 104,
+   "resolved": 80,
+   "queued": 24,
+   "failed": 0,
+   "needs_review": 0,
+   "identity": "confirmed",
+   "codal_name": "فولاد مبارکه اصفهان"
+  },
+  {
+   "ticker": "ذوب",
+   "name_fa": "ذوب آهن اصفهان",
+   "first": "1397/01",
+   "expected": 104,
+   "resolved": 61,
+   "queued": 38,
+   "failed": 3,
+   "needs_review": 2,
+   "identity": "confirmed",
+   "codal_name": "ذوب آهن اصفهان"
+  },
+  {
+   "ticker": "کگل",
+   "name_fa": "معدنی و صنعتی گل‌گهر",
+   "first": "1398/01",
+   "expected": 92,
+   "resolved": 40,
+   "queued": 52,
+   "failed": 0,
+   "needs_review": 0,
+   "identity": "confirmed",
+   "codal_name": "معدنی و صنعتی گل گهر"
+  },
+  {
+   "ticker": "کنور",
+   "name_fa": "کنور (نمونه)",
+   "first": "1400/01",
+   "expected": 68,
+   "resolved": 0,
+   "queued": 68,
+   "failed": 0,
+   "needs_review": 0,
+   "identity": "unknown",
+   "codal_name": null
+  },
+  {
+   "ticker": "فخاس",
+   "name_fa": "فولاد خراسان",
+   "first": "1399/01",
+   "expected": 80,
+   "resolved": 22,
+   "queued": 50,
+   "failed": 8,
+   "needs_review": 0,
+   "identity": "mismatch",
+   "codal_name": "فولاد خراسان (سهامی عام)"
+  }
+ ],
+ "audit": {
+  "run_at": "2026-12-05T19:30:00Z",
+  "refetch": 5,
+  "checks": [
+   {
+    "source": "ime",
+    "check": "reparse",
+    "status": "ok",
+    "message_fa": "۴۰ بازه دوباره خوانده شد؛ اختلافی نبود.",
+    "counts": {
+     "windows": 40,
+     "diff_rows": 0
+    },
+    "samples": []
+   },
+   {
+    "source": "ime",
+    "check": "refetch",
+    "status": "ok",
+    "message_fa": "۵ بازه دوباره دریافت شد؛ با داده ذخیره‌شده یکی بود.",
+    "counts": {
+     "windows": 5,
+     "diff_rows": 0
+    },
+    "samples": []
+   },
+   {
+    "source": "ime",
+    "check": "outliers",
+    "status": "warn",
+    "message_fa": "۲ معامله با قیمت دور از میانه روز علامت خورد.",
+    "counts": {
+     "flagged": 2
+    },
+    "samples": [
+     {
+      "date": "1405/09/01",
+      "symbol": "شمش-ب۵",
+      "price": 786034882,
+      "median": 771000000
+     }
+    ]
+   },
+   {
+    "source": "codal",
+    "check": "rate",
+    "status": "warn",
+    "message_fa": "نرخ اصلاحیه فخوز با نامه اول ۰٫۴٪ فرق دارد.",
+    "counts": {
+     "letters": 1,
+     "mismatches": 1
+    },
+    "samples": []
+   },
+   {
+    "source": "codal",
+    "check": "identity",
+    "status": "warn",
+    "message_fa": "نام فخاس در کدال با نام ثبت‌شده یکی نیست.",
+    "counts": {
+     "companies": 9,
+     "mismatches": 1
+    },
+    "samples": []
+   },
+   {
+    "source": "codal",
+    "check": "amendments",
+    "status": "ok",
+    "message_fa": "یک اصلاحیه جایگزین نامه اول شد.",
+    "counts": {
+     "amendments": 1
+    },
+    "samples": []
+   },
+   {
+    "source": "fx",
+    "check": "fx_gap",
+    "status": "ok",
+    "message_fa": "روز کاری خالی در نرخ دلار نیست.",
+    "counts": {
+     "days": 0
+    },
+    "samples": []
+   },
+   {
+    "source": "bazaar",
+    "check": "refetch",
+    "status": "skipped",
+    "message_fa": "بازار آزاد منبع آنلاین ندارد.",
+    "counts": {},
+    "samples": []
+   }
+  ]
+ }
+}

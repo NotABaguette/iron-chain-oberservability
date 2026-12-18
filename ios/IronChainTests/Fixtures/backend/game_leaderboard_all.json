@@ -1,0 +1,51 @@
+{
+ "period": "all",
+ "week": null,
+ "rows": [
+  {
+   "rank": 1,
+   "username": "sara_m",
+   "points": 1840,
+   "xp": 1840,
+   "level": 6,
+   "streak": 23,
+   "me": false
+  },
+  {
+   "rank": 2,
+   "username": "nima.k",
+   "points": 920,
+   "xp": 920,
+   "level": 4,
+   "streak": 4,
+   "me": false
+  },
+  {
+   "rank": 3,
+   "username": "reza.t",
+   "points": 610,
+   "xp": 610,
+   "level": 4,
+   "streak": 0,
+   "me": false
+  },
+  {
+   "rank": 4,
+   "username": "demo",
+   "points": 248,
+   "xp": 248,
+   "level": 2,
+   "streak": 6,
+   "me": true
+  },
+  {
+   "rank": 5,
+   "username": "mahsa",
+   "points": 180,
+   "xp": 180,
+   "level": 2,
+   "streak": 2,
+   "me": false
+  }
+ ]
+}
