@@ -101,6 +101,14 @@ def test_mapping(c, app_db):  # noqa: F811
                              "market", "is_benchmark", "priority", "note"}
     assert c.post("/api/admin/mapping/rules", json={"source": "ime", "pattern": "([",
                                                     "product": "rebar"}).status_code == 422
+    # field conditions (producer / contract / hall) are validated too
+    assert c.post("/api/admin/mapping/rules", json={"source": "ime", "pattern": "x;contract=(",
+                                                    "product": "rebar"}).status_code == 422
+    r = c.post("/api/admin/mapping/rules", json={
+        "source": "ime", "category": "9-9-*", "pattern": "رنگی;contract=^نقدی",
+        "product": "galvanized", "is_benchmark": True, "priority": 60})
+    assert r.status_code == 200 and r.json()["mapped_rows"] == 0  # the trade has no contract type
+    assert c.delete(f"/api/admin/mapping/rules/{r.json()['id']}").status_code == 200
     assert c.delete(f"/api/admin/mapping/rules/{rid}").json()["mapped_rows"] >= 1
     assert isinstance(c.get("/api/admin/mapping/unmapped?source=codal").json(), list)
 
