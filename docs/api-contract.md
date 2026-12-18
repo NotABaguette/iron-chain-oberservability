@@ -249,7 +249,7 @@ A `ProvRef` points at the evidence behind one number. Its fields are the query p
 
 - `family`: `cheap_vs_chain`, `margin_swing`, `company` (omit `family` for all; `limit` 1–100, default 20). Items are sorted by `score` (0–100) descending.
 - `direction`: `cheap`, `expensive` (vs the chain), `improving`, `worsening` (margins), `discount`, `premium` (a company's sales rate vs the IME price), `growth`, `decline` (a company's volumes).
-- `subject.type`: `product`, `link`, `company` (`code` = product code, link code or ticker).
+- `subject.type`: `product`, `link`, `company` (`code` = product code, link code or ticker). Company items' `subject` also has `product` (product code) and `market` (`domestic`/`export`).
 - `spark` is the last 24 months of the item's key series (may be `null`).
 - Only fresh sources produce items; a stale source produces a `warnings` entry instead.
 

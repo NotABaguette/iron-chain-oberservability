@@ -25,6 +25,7 @@ from orechain.mcp import sql as mcp_sql
 from orechain.metrics import balance as m_balance
 from orechain.metrics import codal as m_codal
 from orechain.metrics import common, fx, margins, overview, prices, ratios
+from orechain.metrics import opportunities as m_opp
 from orechain.models import Base
 from orechain.models.facts import PARSE_STATUSES
 
@@ -219,6 +220,15 @@ def _codal_letters(a: dict) -> list[dict]:
     st = v_enum(a.get("status"), PARSE_STATUSES, "وضعیت", "") or None
     with _session() as s:
         return m_codal.letters(s, a.get("ticker") or None, st)
+
+
+def _opportunities(a: dict) -> dict:
+    fam = v_enum(a.get("family"), m_opp.FAMILIES, "خانواده فرصت", "") or None
+    n = int(a.get("limit", m_opp.DEFAULT_LIMIT))
+    if not 1 <= n <= m_opp.MAX_LIMIT:
+        raise HTTPException(422, f"limit باید بین ۱ و {m_opp.MAX_LIMIT} باشد.")
+    with _session() as s:
+        return m_opp.opportunities(s, family=fam, limit=n)
 
 
 def _query(a: dict) -> dict:
@@ -432,6 +442,22 @@ TOOL_LIST: list[Tool] = [
          _codal_letters,
          {"ticker": {"type": "string", "description": "Codal ticker; omitted: all companies."},
           "status": _enum(PARSE_STATUSES, None, "Parse status filter; omitted: any status.")}),
+    Tool("get_opportunities", "Opportunities: unusual prices, margins and company sales",
+         "Scored opportunities (same as /api/opportunities), sorted by score 0-100: "
+         "cheap_vs_chain (a product's price as a fraction of the reference billet at a "
+         "historical extreme percentile or outside its official band), margin_swing (a chain "
+         "link's spread share moving unusually, turning negative/positive or at a multi-year "
+         "high/low) and company (a tracked company's Codal sales rate at a discount or "
+         "premium to the IME price, or its tons sold up or down a lot year on year). Each "
+         "item has direction, title_fa/summary_fa/why_fa (Persian), metrics, a 24-month "
+         "spark and provenance refs. Only fresh sources produce items; stale ones are listed "
+         "in warnings.",
+         _opportunities,
+         {"family": _enum(m_opp.FAMILIES, None, "Opportunity family; omitted: all."),
+          "limit": {"type": "integer", "minimum": 1, "maximum": m_opp.MAX_LIMIT,
+                    "default": m_opp.DEFAULT_LIMIT,
+                    "description": f"Maximum items (1-{m_opp.MAX_LIMIT}, default "
+                                   f"{m_opp.DEFAULT_LIMIT})."}}),
     Tool("describe_database", "Database tables and columns",
          "Tables and columns of the app's SQLite database (types, nullability, keys, "
          "allowed values) with notes on units and keys, for writing query_database "

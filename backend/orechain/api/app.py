@@ -22,6 +22,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.sessions import SessionMiddleware
 
 from orechain.api import auth, routes_admin, routes_data
+from orechain.api import routes_opportunities
 from orechain.api.deps import is_loopback
 from orechain.core.config import get_settings, reset_settings
 from orechain.mcp import http as mcp_http
@@ -82,6 +83,7 @@ def create_app(dev_no_auth: bool | None = None, host: str | None = None,
     app.include_router(auth.router, prefix="/api")
     app.include_router(routes_data.router, prefix="/api")
     app.include_router(routes_admin.router, prefix="/api")
+    app.include_router(routes_opportunities.router, prefix="/api")
     app.include_router(mcp_http.router)  # before the SPA catch-all, which would answer GET /mcp
 
     dist = (dist_dir or settings.root_dir / "frontend" / "dist").resolve()
