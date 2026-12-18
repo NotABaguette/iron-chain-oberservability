@@ -232,7 +232,7 @@ enum Backup {
         g.bestStreak = max(lg.bestStreak, ig.bestStreak, g.streak)
         g.placementDone = lg.placementDone || ig.placementDone
         var r = lg.records
-        r.bestStreak = max(r.bestStreak, ig.records.bestStreak, g.bestStreak)
+        r.bestStreak = max(r.bestStreak, ig.records.bestStreak)
         r.perfectRounds = max(r.perfectRounds, ig.records.perfectRounds)
         r.bossesBeaten = max(r.bossesBeaten, ig.records.bossesBeaten)
         r.bestCallRun = max(r.bestCallRun, ig.records.bestCallRun)
