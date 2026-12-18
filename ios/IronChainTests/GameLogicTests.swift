@@ -1,7 +1,7 @@
 import XCTest
 @testable import IronChain
 
-/// The pure game logic in Core/GameLogic.swift and Core/NotificationPlanner.swift.
+/// The pure game logic in Core/GameLogic.swift: levels, the story player, the quiz timer, countdowns.
 final class GameLogicTests: XCTestCase {
     // MARK: levels
 
@@ -34,17 +34,11 @@ final class GameLogicTests: XCTestCase {
         XCTAssertEqual(LevelMath.progress(xp: 50, floor: 100, next: 300), 0)
         XCTAssertEqual(LevelMath.progress(xp: 400, floor: 100, next: 300), 1)
         XCTAssertEqual(LevelMath.progress(xp: 9000, floor: 1500, next: nil), 1)
-        var p = GameProfile(xp: 248, level: 2, streak: 6)
-        XCTAssertEqual(LevelMath.progress(p), 0.74, accuracy: 1e-9)
-        XCTAssertEqual(LevelMath.remaining(p), 52)
-        XCTAssertEqual(LevelMath.displayTitle(p), "کارآموز")
-        // The server's fields win; nil next = top level.
-        p.levelFloorXp = 0
-        p.nextLevelXp = nil
-        p.levelTitleFa = "ویژه"
-        XCTAssertNil(LevelMath.remaining(p))
-        XCTAssertEqual(LevelMath.progress(p), 1)
-        XCTAssertEqual(LevelMath.displayTitle(p), "ویژه")
+        let e = GameEngine(state: { var g = GameState(); g.xp = 248; return g }())
+        XCTAssertEqual(e.profile.level, 2)
+        XCTAssertEqual(e.profile.titleFa, "کارآموز")
+        XCTAssertEqual(e.profile.progress, 0.74, accuracy: 1e-9)
+        XCTAssertEqual(e.profile.remaining, 52)
     }
 
     // MARK: stories
@@ -114,28 +108,56 @@ final class GameLogicTests: XCTestCase {
         XCTAssertEqual(StoryPlayer(count: 5, start: 9).index, 4)
     }
 
-    func testDemoBriefFitsSixtySeconds() throws {
-        let t = try XCTUnwrap(TestFiles.demoSource().game).todaySnapshot()
-        let cards = t.brief?.cards ?? []
-        XCTAssertGreaterThanOrEqual(cards.count, 5)
-        XCTAssertLessThanOrEqual(StoryPlayer(count: cards.count).totalSeconds, 60)
+    func testBriefFitsSixtySeconds() throws {
+        let c = try API.decode(GameContent.self, from: TestFiles.fixture("game_content"))
+        XCTAssertGreaterThanOrEqual(c.cards.count, 5)
+        XCTAssertLessThanOrEqual(StoryPlayer(count: c.cards.count + 1).totalSeconds, 64, "brief + the app's recap card")
+        XCTAssertLessThanOrEqual(StoryPlayer(count: c.cards.count).totalSeconds, 60)
     }
 
     // MARK: quiz
 
-    func testQuizClock() {
+    func testQuizTimerPausesAndRelaxes() {
         let start = Date(timeIntervalSince1970: 1_000)
-        let c = QuizClock(limit: 20, startedAt: start)
+        var t = QuizTimer(limit: 20, start: start)
         let at5 = start.addingTimeInterval(5.2)
-        XCTAssertEqual(c.remaining(at: at5), 14.8, accuracy: 1e-6)
-        XCTAssertEqual(c.secondsLeft(at: at5), 15)
-        XCTAssertEqual(c.milliseconds(at: at5), 5_200)
-        XCTAssertEqual(c.fractionRemaining(at: at5), 0.74, accuracy: 1e-6)
-        XCTAssertFalse(c.isOver(at: at5))
-        XCTAssertTrue(c.isOver(at: start.addingTimeInterval(20)))
-        XCTAssertEqual(c.remaining(at: start.addingTimeInterval(99)), 0)
-        XCTAssertEqual(c.elapsed(at: start.addingTimeInterval(-3)), 0)
-        XCTAssertEqual(QuizClock(limit: nil, startedAt: start).limit, 20)
+        XCTAssertEqual(t.remaining(at: at5) ?? -1, 14.8, accuracy: 1e-6)
+        XCTAssertEqual(t.secondsLeft(at: at5), 15)
+        XCTAssertEqual(t.fractionRemaining(at: at5) ?? -1, 0.74, accuracy: 1e-6)
+        XCTAssertEqual(t.bonus(at: at5), 4)
+        XCTAssertFalse(t.isOver(at: at5))
+        XCTAssertTrue(t.isOver(at: start.addingTimeInterval(20)))
+        XCTAssertEqual(t.remaining(at: start.addingTimeInterval(99)), 0)
+        XCTAssertEqual(t.elapsed(at: start.addingTimeInterval(-3)), 0)
+        XCTAssertEqual(QuizTimer(limit: nil, start: start).limit, 30)
+
+        // The app leaves the foreground for a minute: the clock stops and resumes where it was.
+        t.pause(at: start.addingTimeInterval(10))
+        XCTAssertTrue(t.isPaused)
+        XCTAssertEqual(t.elapsed(at: start.addingTimeInterval(70)), 10, accuracy: 1e-9)
+        XCTAssertFalse(t.isOver(at: start.addingTimeInterval(70)))
+        t.pause(at: start.addingTimeInterval(80))
+        XCTAssertEqual(t.elapsed(at: start.addingTimeInterval(80)), 10, accuracy: 1e-9, "a second pause is a no-op")
+        t.resume(at: start.addingTimeInterval(70))
+        XCTAssertEqual(t.elapsed(at: start.addingTimeInterval(75)), 15, accuracy: 1e-9)
+        XCTAssertEqual(t.timing(at: start.addingTimeInterval(75)).elapsed, 15, accuracy: 1e-9)
+        XCTAssertFalse(t.timing(at: start).relaxed)
+
+        // Relaxed modes: ten times the limit, or no timer; no speed bonus either way.
+        let ext = QuizTimer(limit: 30, mode: .extended, start: start)
+        XCTAssertEqual(ext.limit, 300)
+        XCTAssertFalse(ext.isOver(at: start.addingTimeInterval(299)))
+        XCTAssertEqual(ext.bonus(at: start), 0)
+        XCTAssertTrue(ext.timing(at: start).relaxed)
+        let off = QuizTimer(limit: 30, mode: .off, start: start)
+        XCTAssertNil(off.limit)
+        XCTAssertNil(off.secondsLeft(at: start))
+        XCTAssertNil(off.fractionRemaining(at: start))
+        XCTAssertFalse(off.isOver(at: start.addingTimeInterval(86_400)))
+        // VoiceOver turns the standard timer off, but keeps a chosen extension.
+        XCTAssertEqual(TimerMode.standard.effective(voiceOver: true), .off)
+        XCTAssertEqual(TimerMode.standard.effective(voiceOver: false), .standard)
+        XCTAssertEqual(TimerMode.extended.effective(voiceOver: true), .extended)
     }
 
     func testSpeedBonus() {
@@ -178,15 +200,9 @@ final class GameLogicTests: XCTestCase {
         XCTAssertEqual(Countdown.clock(seconds: 7), "۷")
         XCTAssertEqual(Countdown.clock(seconds: 65), "۱:۰۵")
         XCTAssertEqual(Countdown.clock(seconds: -1), "۰")
-        // The demo's weekly call closes at the end of Friday, Tehran.
-        let now = TestFiles.demoNow
-        let close = DemoGame.closing(horizon: "week", now: now)
-        XCTAssertEqual(ISOTime.string(close), "2026-12-11T20:29:59Z")
-        XCTAssertEqual(Countdown.text(from: now, to: close), "۵ روز و ۱۵ ساعت")
-        XCTAssertEqual(ISOTime.string(DemoGame.closing(horizon: "day", now: now)), "2026-12-06T20:29:59Z")
-        // On a Friday the week closes the same night.
-        let friday = ISOTime.parse("2026-12-11T10:00:00Z")!
-        XCTAssertEqual(ISOTime.string(DemoGame.closing(horizon: "week", now: friday)), "2026-12-11T20:29:59Z")
+        // The week's calls close at the end of Friday 1405/09/20, Tehran.
+        let now = ISOTime.parse("2026-12-06T05:00:00Z")!
+        XCTAssertEqual(Countdown.text(from: now, to: ISOTime.parse("2026-12-11T20:29:59Z")), "۵ روز و ۱۵ ساعت")
     }
 
     func testISOTime() {
@@ -196,107 +212,6 @@ final class GameLogicTests: XCTestCase {
         XCTAssertEqual(ISOTime.parse("2026-12-18T19:00:00"), ISOTime.parse("2026-12-18T19:00:00Z"))
         XCTAssertNil(ISOTime.parse("فردا"))
         XCTAssertNil(ISOTime.parse(nil))
-    }
-
-    // MARK: notifications
-
-    private func input(_ now: String, played: Bool = false, streak: Int = 6, freezes: Int = 0,
-                       server: [GameNotification] = [], delivered: Set<String> = [],
-                       settings: ReminderSettings = ReminderSettings(), days: Int = 3) -> NotificationPlanner.Input {
-        NotificationPlanner.Input(now: ISOTime.parse(now)!, settings: settings, gameDay: "1405/09/15", playedToday: played,
-                                  streak: streak, freezes: freezes, server: server, delivered: delivered,
-                                  includeAchievements: false, days: days)
-    }
-
-    private func tehran(_ d: Date) -> String {
-        let f = DateFormatter()
-        f.calendar = Calendar(identifier: .gregorian)
-        f.locale = Locale(identifier: "en_US_POSIX")
-        f.timeZone = Jalali.tehran
-        f.dateFormat = "yyyy-MM-dd HH:mm"
-        return f.string(from: d)
-    }
-
-    func testDailyAndStreakReminders() {
-        // 07:00 Tehran on 1405/09/15, not played yet.
-        let early = NotificationPlanner.plan(input("2026-12-06T03:30:00Z"))
-        XCTAssertEqual(early.filter { $0.kind == .daily }.map { tehran($0.fireAt) },
-                       ["2026-12-06 08:30", "2026-12-07 08:30", "2026-12-08 08:30"])
-        XCTAssertEqual(early.filter { $0.kind == .streak }.map { tehran($0.fireAt) }, ["2026-12-06 21:00"])
-        XCTAssertEqual(early.first?.id, "daily-2026-12-06")
-        XCTAssertTrue(early.first { $0.kind == .streak }?.title.contains("۶") ?? false)
-
-        // 10:00, played: no reminder today; the streak note moves to tomorrow.
-        let played = NotificationPlanner.plan(input("2026-12-06T06:30:00Z", played: true, streak: 7))
-        XCTAssertEqual(played.filter { $0.kind == .daily }.map { tehran($0.fireAt) }, ["2026-12-07 08:30", "2026-12-08 08:30"])
-        XCTAssertEqual(played.filter { $0.kind == .streak }.map(\.id), ["streak-2026-12-07"])
-
-        // 10:00, not played, a freeze in hand: today's and tomorrow's streak notes.
-        let freeze = NotificationPlanner.plan(input("2026-12-06T06:30:00Z", freezes: 1))
-        XCTAssertEqual(freeze.filter { $0.kind == .streak }.map(\.id), ["streak-2026-12-06", "streak-2026-12-07"])
-
-        // 22:00, not played: too late for today's notes.
-        let late = NotificationPlanner.plan(input("2026-12-06T18:30:00Z"))
-        XCTAssertTrue(late.filter { $0.kind == .streak }.isEmpty)
-        XCTAssertEqual(late.first?.id, "daily-2026-12-07")
-
-        // No streak, reminders off, a custom time.
-        var s = ReminderSettings()
-        s.hour = 19
-        s.minute = 5
-        s.streakEnabled = false
-        let custom = NotificationPlanner.plan(input("2026-12-06T03:30:00Z", streak: 0, settings: s, days: 1))
-        XCTAssertEqual(custom.map { tehran($0.fireAt) }, ["2026-12-06 19:05"])
-        s.dailyEnabled = false
-        XCTAssertTrue(NotificationPlanner.plan(input("2026-12-06T03:30:00Z", settings: s)).isEmpty)
-
-        // The game state of another day does not count as played today.
-        var other = input("2026-12-06T03:30:00Z", played: true)
-        other.gameDay = "1405/09/14"
-        XCTAssertEqual(NotificationPlanner.plan(other).first?.id, "daily-2026-12-06")
-    }
-
-    func testServerNotifications() {
-        let n = [
-            GameNotification(id: "pred-41", kind: "prediction_resolved", titleFa: "پیش‌بینی دلار باخت", bodyFa: "…", at: "2026-12-06T04:00:00Z"),
-            GameNotification(id: "opp-1", kind: "top_opportunity", titleFa: "فرصت تازه", bodyFa: nil, at: "2026-12-06T04:30:00Z"),
-            GameNotification(id: "dw-1", kind: "data_warning", titleFa: "داده عقب است", bodyFa: nil, at: nil),
-            GameNotification(id: "lv-3", kind: "level_up", titleFa: "سطح ۳", bodyFa: nil, at: nil),
-            GameNotification(id: "old", kind: "prediction_resolved", titleFa: "قدیمی", bodyFa: nil, at: "2026-12-01T04:00:00Z"),
-            GameNotification(id: "x", kind: "something_new", titleFa: "؟", bodyFa: nil, at: nil),
-        ]
-        let p = NotificationPlanner.plan(input("2026-12-06T06:30:00Z", played: true, server: n, delivered: ["opp-1"], days: 1))
-        let server = p.filter { $0.kind == .server }
-        XCTAssertEqual(server.map(\.id), ["srv-pred-41"], "delivered, off by default, achievements, too old and unknown are skipped")
-        XCTAssertEqual(server.first?.body, "…")
-
-        var s = ReminderSettings()
-        s.dataWarningsEnabled = true
-        s.callResultsEnabled = false
-        var i = input("2026-12-06T06:30:00Z", played: true, server: n, settings: s, days: 1)
-        i.includeAchievements = true
-        XCTAssertEqual(Set(NotificationPlanner.plan(i).filter { $0.kind == .server }.map(\.id)), ["srv-opp-1", "srv-dw-1", "srv-lv-3"])
-
-        // Inside the quiet hours (23:00) server notes wait until 08:00.
-        let night = NotificationPlanner.plan(input("2026-12-06T19:30:00Z", played: true, server: [n[0]], days: 1))
-        XCTAssertEqual(night.filter { $0.kind == .server }.map { tehran($0.fireAt) }, ["2026-12-07 08:00"])
-        let cal = NotificationPlanner.tehranGregorian
-        let earlyMorning = ISOTime.parse("2026-12-06T02:00:00Z")! // 05:30 Tehran
-        XCTAssertEqual(tehran(NotificationPlanner.outOfQuietHours(earlyMorning, calendar: cal)), "2026-12-06 08:00")
-        let noon = ISOTime.parse("2026-12-06T08:30:00Z")!
-        XCTAssertEqual(NotificationPlanner.outOfQuietHours(noon, calendar: cal), noon)
-    }
-
-    func testReminderSettingsRoundTrip() throws {
-        let d = try XCTUnwrap(UserDefaults(suiteName: "game-logic-tests"))
-        d.removePersistentDomain(forName: "game-logic-tests")
-        XCTAssertEqual(ReminderSettings.load(d), ReminderSettings())
-        var s = ReminderSettings()
-        s.hour = 7
-        s.dealsEnabled = false
-        s.save(d)
-        XCTAssertEqual(ReminderSettings.load(d), s)
-        d.removePersistentDomain(forName: "game-logic-tests")
     }
 
     // MARK: formatting of contract units

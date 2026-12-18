@@ -27,10 +27,25 @@ enum TestFiles {
         return FileManager.default.fileExists(atPath: u.path) ? u : nil
     }
 
-    /// The demo game day 1405/09/15 at 08:30 Tehran (a Sunday), so every call is still open.
-    static let demoNow = ISOTime.parse("2026-12-06T05:00:00Z") ?? Date()
+    /// The capture clock: 1405/09/16 12:30 Tehran (a Tuesday), the demo's "now".
+    static let demoNow = ISOTime.parse("2026-12-07T09:00:00Z") ?? Date()
 
-    static func demoSource(now: Date = demoNow) -> DemoDataSource {
-        DemoDataSource(demoURL: demoURL("demo"), gameURL: demoURL("game"), clock: { now })
+    static func demoSource() -> DemoDataSource {
+        DemoDataSource(demoURL: demoURL("demo"), gameURL: demoURL("game"))
+    }
+
+    static func content(_ name: String = "game_content") throws -> GameContent {
+        try API.decode(GameContent.self, from: fixture(name))
+    }
+
+    static func outcomes() throws -> GameOutcomes {
+        try API.decode(GameOutcomes.self, from: fixture("game_outcomes"))
+    }
+
+    /// A fresh folder in the temporary directory, removed by the caller.
+    static func tempDir() -> URL {
+        let u = FileManager.default.temporaryDirectory.appendingPathComponent("ironchain-tests-" + UUID().uuidString, isDirectory: true)
+        try? FileManager.default.createDirectory(at: u, withIntermediateDirectories: true)
+        return u
     }
 }

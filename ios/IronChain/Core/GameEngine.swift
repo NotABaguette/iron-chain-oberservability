@@ -617,7 +617,7 @@ struct GameEngine {
             guard !c.isOpen, !state.recapShown.contains(c.id), let at = ISOTime.parse(c.resolvedAt) else { return false }
             return (GameDay.distance(GameDay.today(at), today) ?? 99) <= 7
         }
-        guard let c = recent.max(by: { ($0.resolvedAt ?? "") < ($1.resolvedAt ?? "") }) else { return nil }
+        guard let c = recent.max(by: { ($0.resolvedAt ?? "", $0.period, $0.id) < ($1.resolvedAt ?? "", $1.period, $1.id) }) else { return nil }
         let dir = Fmt.callDirectionLabel[c.direction] ?? c.direction
         let title: String, line: String, tone: String
         switch c.status {

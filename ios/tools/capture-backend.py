@@ -6,7 +6,9 @@ opened for writing), with the clock frozen at --now, logs in as a throw-away vie
 
   ios/IronChain/Resources/DemoData/game.json   demo mode's game and mobile endpoints, keyed by
       Endpoint.cacheKey ("/game/content?day=1405/09/16", "/game/outcomes", "/opportunities",
-      "/quality") plus `_provenance` (canonical ProvRef query string → /api/provenance response)
+      "/quality") plus `_provenance` (canonical ProvRef query string → /api/provenance response),
+      `_now` (the frozen clock; the demo clock starts there) and `_player` (a sample player in the
+      app's own GameState format, with calls that resolve against the captured outcomes)
   ios/IronChain/Resources/DemoData/demo.json   (with --demo-json) the read endpoints of the other
       pages, under the keys of tools/gen-demo-data.mjs, so the whole demo shows one data snapshot;
       `me` and `admin_*` are kept from the existing file (no real user names in the app)
@@ -100,6 +102,102 @@ def jstr(n: int) -> str:
     g = date.fromordinal(n)
     y, m, d = g2j(g.year, g.month, g.day)
     return f"{y:04d}/{m:02d}/{d:02d}"
+
+
+
+# --------------------------------------------------------------------------- the demo player
+
+def weekday(s: str) -> int:
+    """0 = Saturday … 6 = Friday (the contract's weekday)."""
+    from datetime import date
+    return (date.fromordinal(jday(s)).weekday() + 2) % 7
+
+
+def week_start(s: str) -> str:
+    return jstr(jday(s) - weekday(s))
+
+
+def tehran_iso(day: str, hh: int = 0, mm: int = 0, ss: int = 0) -> str:
+    """A Tehran wall-clock time on a Jalali day, as UTC ISO (Tehran is UTC+03:30, no DST)."""
+    from datetime import date, datetime, timedelta
+    g = date.fromordinal(jday(day))
+    t = datetime(g.year, g.month, g.day, hh, mm, ss) - timedelta(hours=3, minutes=30)
+    return t.strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def player_seed(today: dict, outcomes: dict, opp: dict) -> dict:
+    """A player mid-way through the week: level 2, a 6-day streak, two calls that won and one that
+    lost against the captured outcomes (they resolve when the demo loads), one open call this week,
+    and a missed concept due today. Keys are the app's GameState fields (camelCase)."""
+    day0 = today["day"]
+    names = {t["target"]: t for t in today.get("targets", [])}
+    series = {s["target"]: s for s in outcomes.get("targets", [])}
+
+    def finals(target: str) -> list:
+        return [v for v in series.get(target, {}).get("values", []) if v.get("final") and v.get("value")]
+
+    calls = {}
+
+    def call(target: str, period: str, base: str, direction: str, stake: int, made: str, status: str = "open"):
+        t = names.get(target, {})
+        horizon = t.get("horizon") or ("day" if target == "usd_free" else "week")
+        end = jstr(jday(base) + (1 if horizon == "day" else 7))
+        cid = target + ":" + period
+        calls[cid] = {
+            "id": cid, "target": target, "nameFa": t.get("name_fa", target), "horizon": horizon, "unit": t.get("unit"),
+            "flatBandPct": t.get("flat_band_pct") or (0.3 if horizon == "day" else 1.0), "period": period,
+            "basePeriod": base, "week": week_start(base), "closesAt": tehran_iso(jstr(jday(end) - 1), 23, 59, 59),
+            "direction": direction, "stake": stake, "baseValueAtCall": None, "madeAt": made, "updatedAt": made, "status": status,
+        }
+
+    weekly = [v["period"] for v in finals("billet_ime")]
+    if len(weekly) >= 2:
+        p, b = weekly[-1], weekly[-2]
+        call("billet_ime", p, b, "up", 2, tehran_iso(jstr(jday(b) + 1), 9, 12))
+        call("rebar_ime", p, b, "flat", 1, tehran_iso(jstr(jday(b) + 1), 9, 14))
+    fx = [v["period"] for v in finals("usd_free")]
+    pairs = [(fx[i - 1], fx[i]) for i in range(1, len(fx)) if jday(fx[i]) - jday(fx[i - 1]) == 1]
+    if pairs:
+        b, p = pairs[-1]
+        call("usd_free", p, b, "down", 1, tehran_iso(b, 10, 5))
+    open_t = names.get("rebar_ime")
+    if open_t:
+        call("rebar_ime", open_t["period"], open_t["base_period"], "up", 2, tehran_iso(jstr(jday(day0) - 1), 19, 40))
+
+    days = {}
+    played = [jstr(jday(day0) - i) for i in range(6, 0, -1)]
+    xps = [38, 45, 30, 52, 41, 42]
+    for d, xp in zip(played, xps):
+        days[d] = {"day": d, "briefDone": True, "picked": [], "roundAnswered": 3, "callMade": d == played[-1],
+                   "bonusClaimed": d == played[-1], "xp": xp, "correct": 2, "perfect": False}
+
+    pool = today.get("pool", [])
+    missed = {}
+    q = next((q for q in pool if q.get("difficulty") == 1 and q.get("skill") == "ratios" and q.get("concept")), None)
+    if q:
+        missed[q["concept"]] = {"concept": q["concept"], "skill": "ratios", "missedDay": jstr(jday(day0) - 2),
+                                "dueDay": day0, "times": 1}
+
+    ratings = {"prices": 1046.0, "ratios": 968.0, "margins": 1012.0, "companies": 981.0, "fx": 1003.0}
+    answered = {"prices": 7, "ratios": 6, "margins": 5, "companies": 5, "fx": 4}
+    correct = {"prices": 5, "ratios": 3, "margins": 4, "companies": 3, "fx": 3}
+    history = []
+    for i, d in enumerate(played):
+        for area, r in ratings.items():
+            history.append({"day": d, "area": area, "rating": round(r - (len(played) - 1 - i) * (3 if r > 1000 else -2), 1)})
+
+    first_made = min((c["madeAt"] for c in calls.values()), default=tehran_iso(played[0], 9))
+    return {
+        "xp": 248, "streak": 6, "bestStreak": 9, "freezes": 1, "lastPlayedDay": played[-1], "placementDone": True,
+        "skills": {a: {"rating": ratings[a], "answered": answered[a], "correct": correct[a]} for a in ratings},
+        "answers": {}, "missed": missed, "days": days, "bosses": {}, "calls": calls,
+        "badges": {"first_call": first_made, "streak_7": tehran_iso(jstr(jday(day0) - 20), 9, 30)},
+        "opportunitiesOpened": [i["id"] for i in opp.get("items", [])[:2]], "recapShown": [], "skillHistory": history,
+        "weekPoints": {week_start(jstr(jday(day0) - 14)): 120, week_start(jstr(jday(day0) - 7)): 96, week_start(day0): 42},
+        "records": {"bestStreak": 9, "perfectRounds": 2, "bossesBeaten": 0, "bestCallRun": 1, "currentCallRun": 0,
+                    "bestDayXP": 62},
+        "createdAt": tehran_iso(jstr(jday(day0) - 25), 8, 0), "updatedAt": tehran_iso(played[-1], 21, 10),
+    }
 
 
 # --------------------------------------------------------------------------- HTTP client
@@ -245,6 +343,8 @@ def capture(c: Client, args) -> None:
         else:
             print("provenance", k, "→", status, p, file=sys.stderr)
     game["_provenance"] = prov
+    game["_now"] = args.now
+    game["_player"] = player_seed(today, outcomes, opp)
     print("provenance:", len(prov), "values; evidence types:", sorted(by_type))
 
     # Errors with the server's own wording.

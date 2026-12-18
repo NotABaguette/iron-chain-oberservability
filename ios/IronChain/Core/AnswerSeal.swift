@@ -22,6 +22,13 @@ struct SealedAnswer: Decodable, Hashable, Sendable {
     }
 }
 
+/// Printing or dumping a question (logs, debug text in a view) does not show its answer either.
+extension SealedAnswer: CustomStringConvertible, CustomDebugStringConvertible, CustomReflectable {
+    var description: String { "SealedAnswer(sealed)" }
+    var debugDescription: String { description }
+    var customMirror: Mirror { Mirror(self, children: [], displayStyle: .struct) }
+}
+
 /// What the player sees once a question is answered.
 struct AnswerReveal: Hashable, Sendable {
     let questionID: String

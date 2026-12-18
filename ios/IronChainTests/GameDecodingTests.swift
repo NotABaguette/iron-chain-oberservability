@@ -1,204 +1,198 @@
 import XCTest
 @testable import IronChain
 
-/// Decodes the mobile endpoints (docs/api-contract.md, "Mobile: data quality, provenance,
-/// opportunities, game") from hand-made fixtures in Fixtures/backend (written by
-/// ios/tools/make-game-demo.py to the contract), including values the app does not know yet.
+/// Decodes the mobile endpoints (docs/api-contract.md, "Mobile") from real backend output:
+/// Fixtures/backend was captured by ios/tools/capture-backend.py from the backend running on a copy
+/// of the data (clock 2026-12-07T09:00:00Z = 1405/09/16 Tehran). `*_tolerant` and `*_no_audit`
+/// are those captures with values the app does not know yet.
 final class GameDecodingTests: XCTestCase {
     private func decode<T: Decodable>(_ type: T.Type, _ name: String) throws -> T {
         try API.decode(T.self, from: TestFiles.fixture(name))
     }
 
-    func testToday() throws {
-        let t = try decode(GameToday.self, "game_today")
-        XCTAssertEqual(t.day, "1405/09/15")
-        XCTAssertEqual(t.week, "1405/09/14")
-        XCTAssertEqual(t.profile.level, 2)
-        XCTAssertEqual(t.profile.levelTitleFa, "کارآموز")
-        XCTAssertEqual(t.profile.skills.count, 5)
-        XCTAssertEqual(t.profile.placementDone, true)
-        XCTAssertEqual(t.missions.map(\.id), ["brief", "quiz3", "call"])
-        XCTAssertEqual(t.missionsBonus?.xp, 30)
-        let brief = try XCTUnwrap(t.brief)
-        XCTAssertFalse(brief.done)
-        XCTAssertEqual(Set(brief.cards.map(\.kind)), ["recap", "mood", "mover", "opportunity", "fx", "fact", "warning"])
-        let mood = try XCTUnwrap(brief.cards.first { $0.kind == "mood" })
-        XCTAssertEqual(mood.extra?["up"]?.number, 9)
-        let mover = try XCTUnwrap(brief.cards.first { $0.kind == "mover" })
-        XCTAssertEqual(mover.unit, "rial_per_ton")
-        XCTAssertTrue(mover.spark?.hasLine ?? false)
-        XCTAssertEqual(mover.provenance?.kind, "price")
-        XCTAssertEqual(mover.provenance?.queryString, "day=1405/09/15&kind=price&product=billet&source=ime")
-        XCTAssertEqual(brief.cards.first { $0.kind == "opportunity" }?.opportunityId, "cheap_vs_chain:rebar:1405/08")
-        let quiz = try XCTUnwrap(t.quiz)
-        XCTAssertEqual(quiz.round, "daily")
-        XCTAssertEqual(quiz.questions.count, 3)
-        XCTAssertTrue(quiz.questions.allSatisfy { $0.options.count == 4 && $0.timeLimitS != nil })
-        XCTAssertTrue(quiz.questions[1].chart?.hasData ?? false)
-        let boss = try XCTUnwrap(t.boss)
-        XCTAssertEqual(boss.hp, 5)
-        XCTAssertEqual(boss.questions.count, 5)
-        XCTAssertTrue(boss.questions.allSatisfy { $0.chart == nil && $0.difficulty == 3 })
-        let p = try XCTUnwrap(t.predictions)
-        XCTAssertEqual(p.chipsLeft, 4)
-        XCTAssertEqual(p.chipsTotal, 6)
-        XCTAssertEqual(p.targets.map(\.target), ["billet_ime", "rebar_ime", "usd_free", "hrc_ime", "concentrate_ime"])
-        XCTAssertEqual(p.targets.filter(\.isLocked).map(\.unlockLevel), [3, 3])
-        XCTAssertEqual(p.targets[1].mine?.stake, 2)
-        XCTAssertNotNil(ISOTime.parse(p.targets[0].closesAt))
-        XCTAssertEqual(p.recent.map(\.status), ["won", "lost", "void"])
-        XCTAssertNil(p.recent[2].baseValue)
-        XCTAssertEqual(t.league?.rank, 2)
-        XCTAssertEqual(t.league?.top.first?.username, "sara_m")
-        XCTAssertEqual(t.notifications.map(\.kind), ["prediction_resolved", "top_opportunity"])
-        XCTAssertEqual(t.staleSources, ["bazaar", "global"])
+    func testContent() throws {
+        let c = try decode(GameContent.self, "game_content")
+        XCTAssertEqual(c.day, "1405/09/16")
+        XCTAssertEqual(c.week, "1405/09/14")
+        XCTAssertEqual(c.weekday, 2)
+        XCTAssertEqual(GameDay.weekday(c.day), 2)
+        XCTAssertEqual(GameDay.weekStart(c.day), c.week)
+        XCTAssertEqual(c.asOf, ["ime": "1405/09/15", "fx": "1405/09/14", "codal": "1405/08"])
+        XCTAssertNotNil(ISOTime.parse(c.generatedAt))
+
+        // Brief: 5–7 cards, never a recap (the app makes its own).
+        XCTAssertTrue((5...7).contains(c.cards.count))
+        XCTAssertFalse(c.cards.contains { $0.kind == "recap" })
+        XCTAssertEqual(Set(c.cards.map(\.kind)), ["mood", "mover", "opportunity", "fx", "fact"])
+        let mover = try XCTUnwrap(c.cards.first { $0.kind == "mover" })
+        XCTAssertEqual(mover.provenance?.queryString, "day=1405/09/15&kind=price&product=ore&source=ime")
+        XCTAssertEqual(c.cards.first { $0.kind == "opportunity" }?.opportunityId, "cheap_vs_chain:rebar:1405/08")
+
+        // Pool: every question playable, ids q…, difficulty 1–3, a concept skill.template[.subject].
+        XCTAssertEqual(c.pool.count, 33)
+        XCTAssertTrue(c.pool.allSatisfy { $0.isPlayable && $0.id.hasPrefix("q") && (1...3).contains($0.difficulty ?? 0) })
+        XCTAssertTrue(c.pool.allSatisfy { q in (q.concept ?? "").hasPrefix((q.skill ?? "?") + ".") })
+        XCTAssertTrue(c.pool.allSatisfy { [30, 45, 60].contains($0.timeLimitS ?? 0) && (3...4).contains($0.options.count) })
+        XCTAssertEqual(Set(c.pool.compactMap(\.skill)), Set(Fmt.skillAreas))
+        XCTAssertEqual(c.pool.first?.opportunityId, "cheap_vs_chain:crc:1405/08")
+        XCTAssertTrue(c.pool.first?.chart?.hasData ?? false)
+
+        // Placement: one per skill, difficulty 1, 2, 1, 2, 1. Boss: five difficulty-3, no chart.
+        XCTAssertEqual(c.placement.compactMap(\.skill), Fmt.skillAreas)
+        XCTAssertEqual(c.placement.compactMap(\.difficulty), [1, 2, 1, 2, 1])
+        XCTAssertTrue(c.placement.allSatisfy { $0.id.hasPrefix("p") && $0.isPlayable })
+        XCTAssertEqual(c.boss.count, 5)
+        XCTAssertTrue(c.boss.allSatisfy { $0.id.hasPrefix("b") && $0.difficulty == 3 && $0.chart == nil && $0.isPlayable })
+
+        // Targets.
+        XCTAssertEqual(c.targets.map(\.target), ["billet_ime", "rebar_ime", "usd_free", "hrc_ime", "concentrate_ime"])
+        XCTAssertEqual(c.targets.compactMap(\.unlockLevel), [1, 1, 1, 3, 3])
+        let usd = try XCTUnwrap(c.targets.first { $0.target == "usd_free" })
+        XCTAssertEqual(usd.horizon, "day")
+        XCTAssertEqual(usd.flatBandPct, 0.3)
+        XCTAssertEqual(usd.period, "1405/09/17")
+        XCTAssertEqual(usd.basePeriod, "1405/09/16")
+        XCTAssertEqual(usd.closesAt, "2026-12-07T20:29:59Z")
+        let billet = c.targets[0]
+        XCTAssertEqual(billet.period, "1405/09/21")
+        XCTAssertEqual(billet.basePeriod, "1405/09/14")
+        XCTAssertEqual(billet.closesAt, "2026-12-11T20:29:59Z")
+        XCTAssertNil(billet.baseValue)
+        XCTAssertEqual(billet.spark?.data.count, 12)
+        XCTAssertFalse(billet.isClosed(now: ISOTime.parse("2026-12-07T09:00:00Z")!))
+        XCTAssertTrue(billet.isClosed(now: ISOTime.parse("2026-12-11T20:30:00Z")!))
+        XCTAssertTrue(c.notifications.isEmpty)
+        XCTAssertTrue(c.staleSources.isEmpty)
     }
 
-    /// Unknown enum values, numeric ids, nulls, a missing boss and extra fields must not break decoding.
-    func testTodayTolerant() throws {
-        let t = try decode(GameToday.self, "game_today_placement")
-        XCTAssertEqual(t.quiz?.round, "placement")
-        XCTAssertEqual(t.quiz?.questions.count, 5)
-        XCTAssertEqual(t.quiz?.state(of: "p-1")?.correct, true)
-        XCTAssertEqual(t.profile.placementDone, false)
-        XCTAssertNil(t.boss)
-        let cards = try XCTUnwrap(t.brief?.cards)
-        XCTAssertEqual(cards[1].kind, "heatmap")
-        XCTAssertEqual(cards[1].tone, "sparkle")
-        XCTAssertEqual(cards.last?.id, "77")
-        XCTAssertNil(cards.last?.lineFa)
-        XCTAssertEqual(t.predictions?.targets.first?.horizon, "month")
-        XCTAssertEqual(t.notifications.last?.id, "9")
-        XCTAssertNil(t.league?.rank)
-        XCTAssertTrue(LoopPlanner.isPlacement(t))
+    /// Placement and boss are the same every day of a week.
+    func testWeekStability() throws {
+        let today = try decode(GameContent.self, "game_content")
+        let sat = try decode(GameContent.self, "game_content_saturday")
+        XCTAssertEqual(sat.weekday, 0)
+        XCTAssertEqual(sat.day, sat.week)
+        XCTAssertEqual(sat.week, today.week)
+        XCTAssertEqual(sat.placement.map(\.id), today.placement.map(\.id))
+        XCTAssertEqual(sat.boss.map(\.id), today.boss.map(\.id))
+        XCTAssertNotEqual(Set(sat.pool.map(\.id)), Set(today.pool.map(\.id)))
     }
 
-    /// Snake-case conversion must leave raw dictionary keys (question ids, evidence fields) alone.
-    func testRawKeysAreKept() throws {
-        let json = Data(#"{"round": "daily", "questions": [], "answered": {"q_rebar_1": {"correct": false, "choice": "a", "correct_choice": "b"}}}"#.utf8)
-        let q = try API.decode(QuizBlock.self, from: json)
-        XCTAssertEqual(q.state(of: "q_rebar_1")?.correctChoice, "b")
-        let p = try decode(Provenance.self, "provenance_price")
-        XCTAssertNotNil(p.evidence?.rows.first?.text("goods_name"))
-        XCTAssertNotNil(p.evidence?.rows.first?.number("value_rial"))
+    /// Unknown kinds and skills, a numeric id, a broken question, an empty boss and extra
+    /// sections must not break decoding.
+    func testTolerantContent() throws {
+        let c = try decode(GameContent.self, "game_content_tolerant")
+        XCTAssertEqual(c.cards[1].kind, "heatmap")
+        XCTAssertEqual(c.cards[1].tone, "sparkle")
+        XCTAssertEqual(c.cards.last?.id, "77")
+        XCTAssertEqual(c.cards.last?.kind, "poll")
+        XCTAssertNil(c.cards.last?.lineFa)
+        XCTAssertEqual(c.pool.count, 33, "the question whose options are not a list is skipped")
+        XCTAssertFalse(c.pool.contains { $0.id == "q_bad" })
+        XCTAssertEqual(c.pool[0].skill, "weather")
+        XCTAssertEqual(c.pool[0].level, 3, "difficulty 4 is played as 3")
+        XCTAssertEqual(c.targets.first?.horizon, "month")
+        XCTAssertEqual(c.notifications.first?.id, "9")
+        XCTAssertEqual(c.notifications.first?.kind, "streak_reminder")
+        XCTAssertTrue(c.boss.isEmpty)
+        // The planner ignores server kinds it does not know.
+        let plan = NotificationPlanner.plan(.init(now: ISOTime.parse("2026-12-07T09:00:00Z")!, settings: NotificationSettings(),
+                                                  playedToday: true, streak: nil, server: c.notifications, lastOpened: nil, days: 1))
+        XCTAssertTrue(plan.isEmpty)
     }
 
-    func testActions() throws {
-        let b = try decode(BriefResult.self, "game_brief")
-        XCTAssertEqual(b.xp, 20)
-        XCTAssertEqual(b.profile.streak, 7)
-        XCTAssertEqual(b.badges.first?.code, "streak_7")
-        XCTAssertTrue(b.badges.first?.isEarned ?? false)
-        XCTAssertNil(b.levelUp)
-
-        let a = try decode(AnswerResult.self, "game_answer")
-        XCTAssertTrue(a.correct)
-        XCTAssertEqual(a.correctChoice, "c")
-        XCTAssertEqual(a.xp, 35)
-        XCTAssertEqual(a.speedBonus, 5)
-        XCTAssertEqual(a.skill?.delta, 20)
-        XCTAssertEqual(a.levelUp?.level, 3)
-        XCTAssertEqual(a.levelUp?.titleFa, "معامله‌گر")
-        XCTAssertTrue(a.chart?.hasData ?? false)
-        XCTAssertEqual(a.provenance.map(\.kind), ["margin", "margin"])
-
-        let w = try decode(AnswerResult.self, "game_answer_wrong")
-        XCTAssertFalse(w.correct)
-        XCTAssertEqual(w.xp, 0)
-        XCTAssertNil(w.chart)
-        XCTAssertEqual(w.skill?.delta, -11)
-
-        let p = try decode(PredictResult.self, "game_predict")
-        XCTAssertEqual(p.prediction.status, "open")
-        XCTAssertEqual(p.prediction.direction, "up")
-        XCTAssertEqual(p.chipsLeft, 2)
-    }
-
-    func testProfileAndLeague() throws {
-        let p = try decode(GameProfileResponse.self, "game_profile")
-        XCTAssertEqual(p.badges.count, 12)
-        XCTAssertEqual(p.badges.filter(\.isEarned).count, 6)
-        XCTAssertEqual(Set(p.skillHistory.map(\.area)), Set(Fmt.skillAreas))
-        XCTAssertEqual(p.forecast?.beatsBaseline, true)
-        XCTAssertEqual(p.forecast?.hitRate ?? 0, 0.636, accuracy: 1e-9)
-        XCTAssertEqual(p.records?.bestStreak, 9)
-        XCTAssertFalse(p.history.isEmpty)
-
-        let w = try decode(LeaderboardResponse.self, "game_leaderboard")
-        XCTAssertEqual(w.period, "week")
-        XCTAssertEqual(w.rows.first { $0.isMe }?.rank, 2)
-        let all = try decode(LeaderboardResponse.self, "game_leaderboard_all")
-        XCTAssertNil(all.week)
-        XCTAssertEqual(all.rows.map(\.rank), Array(1...all.rows.count).map { Optional($0) })
+    func testOutcomes() throws {
+        let o = try decode(GameOutcomes.self, "game_outcomes")
+        XCTAssertEqual(o.from, "1405/06/23")
+        XCTAssertEqual(o.targets.map(\.target), ["billet_ime", "rebar_ime", "usd_free", "hrc_ime", "concentrate_ime"])
+        let billet = try XCTUnwrap(o.series("billet_ime"))
+        XCTAssertEqual(billet.horizon, "week")
+        XCTAssertEqual(billet.value("1405/09/07")?.value, 1_021_446_006)
+        XCTAssertEqual(billet.value("1405/09/07")?.n, 23)
+        XCTAssertEqual(billet.value("1405/09/07")?.isFinal, true)
+        XCTAssertNil(billet.value("1405/09/14"), "a period without data is absent")
+        XCTAssertEqual(o.series("concentrate_ime")?.value("1405/09/14")?.isFinal, false)
+        let usd = try XCTUnwrap(o.series("usd_free"))
+        XCTAssertEqual(usd.value("1405/09/12")?.value, 2_940_500)
+        XCTAssertNil(usd.value("1405/09/13"))
+        XCTAssertNil(o.series("weather"))
     }
 
     func testOpportunities() throws {
         let o = try decode(OpportunitiesResponse.self, "opportunities")
         XCTAssertEqual(o.asOf, "1405/09")
+        XCTAssertEqual(o.items.count, 23)
         XCTAssertEqual(o.items.map(\.score), o.items.map(\.score).sorted(by: >))
         XCTAssertEqual(Set(o.items.map(\.family)), ["cheap_vs_chain", "margin_swing", "company"])
         XCTAssertTrue(o.items.allSatisfy { !$0.provenance.isEmpty && !$0.metrics.isEmpty && ($0.spark?.hasLine ?? false) })
         let top = try XCTUnwrap(o.items.first)
         XCTAssertEqual(top.id, "cheap_vs_chain:rebar:1405/08")
+        XCTAssertEqual(top.score, 96)
         XCTAssertEqual(top.subject?.type, "product")
         XCTAssertEqual(top.subject?.code, "rebar")
-        XCTAssertEqual(top.metrics.first?.unit, "ratio")
-        XCTAssertEqual(o.items.first { $0.family == "company" }?.subject?.code, "فخوز")
-        XCTAssertEqual(o.warnings.map(\.source), ["bazaar", "global"])
+        let company = try XCTUnwrap(o.items.first { $0.family == "company" })
+        XCTAssertEqual(company.subject?.code, "فخوز")
+        XCTAssertEqual(company.subject?.product, "slab")
+        XCTAssertEqual(company.subject?.market, "domestic")
+        XCTAssertTrue(o.warnings.isEmpty)
     }
 
     func testQuality() throws {
         let q = try decode(QualityResponse.self, "quality")
-        XCTAssertEqual(q.overall, "warn")
+        XCTAssertEqual(q.overall, "fail")
         XCTAssertEqual(q.sources.map(\.source), ["ime", "codal", "fx", "bazaar", "global", "national"])
-        XCTAssertEqual(q.sources.first { $0.source == "national" }?.status, "empty")
+        XCTAssertEqual(q.sources.map(\.status), ["warn", "warn", "fail", "empty", "empty", "empty"])
         XCTAssertNil(q.sources.first { $0.source == "bazaar" }?.lastRun)
-        XCTAssertFalse(q.completeness.isEmpty)
+        XCTAssertEqual(q.sources.first?.issues.map(\.code), ["stale", "stale", "gap"])
+        XCTAssertEqual(q.completeness.count, 18)
         XCTAssertTrue(q.completeness.allSatisfy { $0.missing.count <= 24 })
         XCTAssertEqual(q.codalBackfill.first?.ticker, "فخوز")
-        XCTAssertEqual(Set(q.codalBackfill.compactMap(\.identity)), ["confirmed", "mismatch", "unknown"])
-        let audit = try XCTUnwrap(q.audit)
-        XCTAssertEqual(audit.refetch, 5)
-        XCTAssertTrue(audit.checks.contains { $0.status == "skipped" })
-        XCTAssertEqual(audit.checks.first?.counts?["diff_rows"]?.number, 0)
+        XCTAssertEqual(q.codalBackfill.first?.identity, "confirmed")
+        XCTAssertNil(q.audit, "no audit has run on this data")
 
         let n = try decode(QualityResponse.self, "quality_no_audit")
         XCTAssertNil(n.audit)
         XCTAssertEqual(n.overall, "degraded")
         XCTAssertEqual(n.sources.first?.issues.last?.level, "critical")
+        XCTAssertEqual(n.sources.first?.issues.last?.code, "new_code")
         XCTAssertNil(n.sources.first?.issues.last?.detail)
     }
 
     func testProvenance() throws {
         let price = try decode(Provenance.self, "provenance_price")
+        XCTAssertEqual(price.kind, "price")
+        XCTAssertEqual(price.value, 71_055_000)
+        XCTAssertEqual(price.period?.day, "1405/09/08")
         XCTAssertEqual(price.evidence?.type, "ime_trades")
-        XCTAssertEqual(price.evidence?.count, 47)
-        XCTAssertEqual(price.evidence?.rows.count, price.evidence?.shown)
-        XCTAssertEqual(price.period?.ym, "1405/08")
-        XCTAssertFalse(price.links.isEmpty)
+        XCTAssertEqual(price.evidence?.rows.count, 1)
+        XCTAssertEqual(price.evidence?.rows.first?.text("goods_name"), "سنگ آهن دانه بندی")
+        XCTAssertEqual(price.evidence?.rows.first?.number("value_rial"), 1_776_375_000_000)
+        XCTAssertEqual(price.links.count, 1)
 
         let codal = try decode(Provenance.self, "provenance_codal")
         XCTAssertEqual(codal.evidence?.type, "codal_letter")
         XCTAssertEqual(codal.evidence?.tracingNo?.number, 1_643_680)
-        XCTAssertEqual(codal.evidence?.isAmendment, true)
-        XCTAssertEqual(codal.evidence?.rows.first?.text("raw_name"), "بلوم، بیلت")
-        XCTAssertNotNil(codal.evidence?.rows.first?.number("sales_qty"))
+        XCTAssertEqual(codal.evidence?.isAmendment, false)
+        XCTAssertEqual(codal.evidence?.rows.first?.text("raw_name"), "اسلب")
+        XCTAssertEqual(codal.evidence?.rows.first?.number("rate"), codal.value)
+        XCTAssertNil(codal.evidence?.rows.first?.text("check_note"))
 
         let fx = try decode(Provenance.self, "provenance_fx")
         XCTAssertEqual(fx.evidence?.type, "fx_days")
         XCTAssertEqual(fx.evidence?.rows.first?.number("value"), fx.value)
 
+        // No manual price exists in the data yet: this one is hand-made to the contract.
         let manual = try decode(Provenance.self, "provenance_manual")
         XCTAssertEqual(manual.evidence?.type, "manual")
-        XCTAssertNil(manual.evidence?.rows.last?.text("note"))
 
         let ratio = try decode(Provenance.self, "provenance_ratio")
         XCTAssertEqual(ratio.evidence?.type, "computed")
+        XCTAssertEqual(ratio.unit, "ratio")
         XCTAssertEqual(ratio.components.compactMap(\.ref?.kind), ["price", "codal"])
 
         let margin = try decode(Provenance.self, "provenance_margin")
-        XCTAssertEqual(margin.components.count, 5)
-        XCTAssertEqual(margin.components.filter { $0.ref == nil }.count, 2)
+        XCTAssertEqual(margin.components.count, 3)
+        XCTAssertEqual(margin.components.filter { $0.ref == nil }.count, 1)
+        XCTAssertLessThan(margin.value ?? 0, 0)
     }
 
     func testProvRef() throws {
@@ -208,211 +202,114 @@ final class GameDecodingTests: XCTestCase {
         XCTAssertNil(r["b"])
         XCTAssertEqual(ProvRef.price(product: "rebar", source: "ime", ym: "1405/08").queryString,
                        "kind=price&product=rebar&source=ime&ym=1405/08")
-        XCTAssertEqual(ProvRef.price(product: "billet", source: "ime", ym: "1405/09", day: "1405/09/15")["ym"], nil)
         XCTAssertThrowsError(try API.decode(ProvRef.self, from: Data(#"{"product": "rebar"}"#.utf8)))
-        // A list with one bad reference keeps the good ones.
         let o = try API.decode(Opportunity.self, from: Data(#"{"id": 5, "family": "x", "score": 50, "title_fa": "t", "provenance": [{"product": "a"}, {"kind": "fx", "fx": "free", "day": "1405/09/15"}]}"#.utf8))
         XCTAssertEqual(o.id, "5")
         XCTAssertEqual(o.provenance.map(\.kind), ["fx"])
         XCTAssertNil(o.spark)
     }
 
+    /// Snake-case conversion leaves raw dictionary keys (evidence fields, data_as_of) alone.
+    func testRawKeysAreKept() throws {
+        let c = try API.decode(GameContent.self, from: Data(#"{"day": "1405/09/16", "week": "1405/09/14", "data_as_of": {"ime_day": "1405/09/15", "codal": null}}"#.utf8))
+        XCTAssertEqual(c.asOf, ["ime_day": "1405/09/15"])
+        XCTAssertTrue(c.pool.isEmpty)
+        XCTAssertTrue(c.targets.isEmpty)
+    }
+
     func testErrorDetails() throws {
-        XCTAssertEqual(API.errorDetail(try TestFiles.fixture("error_409"), status: 409), "به این سؤال قبلاً پاسخ داده‌ای.")
-        XCTAssertEqual(API.errorDetail(try TestFiles.fixture("error_404_provenance"), status: 404), "برای این عدد مقداری ثبت نشده است.")
-        XCTAssertTrue(API.errorDetail(try TestFiles.fixture("error_422_validation"), status: 422).contains("Field required"))
+        XCTAssertEqual(API.errorDetail(try TestFiles.fixture("error_404_provenance"), status: 404),
+                       "برای شمش (بیلت/بلوم) از بورس کالا در 1405/09/15 قیمتی ثبت نشده است.")
+        XCTAssertEqual(API.errorDetail(try TestFiles.fixture("error_422_game_day"), status: 422),
+                       "روز 1405/09/19 هنوز نرسیده است؛ امروز 1405/09/16 است.")
+        XCTAssertEqual(API.errorDetail(try TestFiles.fixture("error_422_validation"), status: 422), "limit باید بین ۱ و 100 باشد.")
         XCTAssertEqual(API.errorDetail(Data("<html>".utf8), status: 422), "ورودی نامعتبر است.")
         XCTAssertFalse(API.errorDetail(Data(), status: 503).isEmpty)
     }
 }
 
-/// The bundled demo game (DemoData/game.json) decodes and plays by the contract's rules.
-final class DemoGameTests: XCTestCase {
-    func testGameFileDecodes() throws {
+/// The bundled demo (DemoData/game.json, captured from the real backend) serves every game endpoint.
+final class DemoGameDataTests: XCTestCase {
+    func testDemoServesTheCapturedWeek() async throws {
         let demo = TestFiles.demoSource()
-        let game = try XCTUnwrap(demo.game, "game.json missing or not decodable")
-        let t = game.todaySnapshot()
-        XCTAssertEqual(t.day, "1405/09/15")
-        // Every question has an answer key whose choice is one of its options.
-        for q in (t.quiz?.questions ?? []) + (t.boss?.questions ?? []) {
-            let c = try XCTUnwrap(game.correctChoice(for: q.id), q.id)
-            XCTAssertTrue(q.options.contains { $0.key == c }, q.id)
+        XCTAssertTrue(demo.hasGame)
+        XCTAssertEqual(demo.demoNow, ISOTime.parse("2026-12-07T09:00:00Z"))
+        let today = try API.decode(GameContent.self, from: await demo.gameContent(day: nil, since: nil))
+        XCTAssertEqual(today.day, "1405/09/16")
+        XCTAssertEqual(GameDay.today(try XCTUnwrap(demo.demoNow)), today.day)
+        for i in 0..<7 {
+            let d = GameDay.add(today.day, -i)
+            let c = try API.decode(GameContent.self, from: await demo.gameContent(day: d, since: nil))
+            XCTAssertEqual(c.day, d)
+            XCTAssertEqual(c.week, GameDay.weekStart(d))
+            XCTAssertFalse(c.pool.isEmpty)
         }
-        game.forcePlacement()
-        for q in game.todaySnapshot().quiz?.questions ?? [] {
-            let c = try XCTUnwrap(game.correctChoice(for: q.id), q.id)
-            XCTAssertTrue(q.options.contains { $0.key == c }, q.id)
-        }
-        // Every provenance reference in the game has a stored sample or a synthetic answer.
-        var refs: [ProvRef] = t.brief?.cards.compactMap(\.provenance) ?? []
-        let opp = try game.opportunities(family: nil, limit: 100)
-        refs += opp.items.flatMap(\.provenance)
-        for r in refs {
-            XCTAssertNoThrow(try demo.syntheticProvenance(r), r.queryString)
-        }
-        XCTAssertNotNil(game.provenance(.price(product: "rebar", source: "ime", ym: "1405/08")))
-        XCTAssertNotNil(game.provenance(.codal(ticker: "فخوز", ym: "1405/08", product: "billet")))
-        XCTAssertFalse(try game.quality().sources.isEmpty)
-    }
-
-    func testPlayTheDay() async throws {
-        let demo = TestFiles.demoSource()
-        let now = TestFiles.demoNow
-        let t0 = try await demo.gameToday(since: nil).value
-        XCTAssertEqual(LoopPlanner.steps(for: t0, now: now), [.brief, .quiz, .calls, .results])
-        XCTAssertFalse(LoopPlanner.inProgress(t0, now: now))
-        XCTAssertEqual(t0.profile.xp, 248)
-        // Calls close at the end of Friday 1405/09/20, Tehran.
-        XCTAssertEqual(t0.predictions?.targets.first?.closesAt, "2026-12-11T20:29:59Z")
-        XCTAssertEqual(t0.predictions?.targets.first { $0.target == "usd_free" }?.closesAt, "2026-12-06T20:29:59Z")
-
-        // Brief: +20 XP, streak 6 → 7 earns a freeze and the badge.
-        let b = try await demo.gameBrief(day: t0.day)
-        XCTAssertEqual(b.xp, 20)
-        XCTAssertEqual(b.profile.streak, 7)
-        XCTAssertEqual(b.profile.freezes, 2)
-        XCTAssertEqual(b.badges.map(\.code), ["streak_7"])
-        let again = try await demo.gameBrief(day: t0.day)
-        XCTAssertEqual(again.xp, 0)
-
-        // A locked target is refused before level 3.
         do {
-            _ = try await demo.gamePredict(target: "hrc_ime", direction: "up", stake: 1)
-            XCTFail("locked target accepted")
+            _ = try await demo.gameContent(day: "1405/09/19", since: nil)
+            XCTFail("a future day was served")
         } catch { XCTAssertEqual((error as? APIError)?.status, 422) }
 
-        let game = try XCTUnwrap(demo.game)
-        let qs = t0.quiz?.questions ?? []
-        XCTAssertEqual(qs.count, 3)
-        // Q1 right and fast, Q2 wrong, Q3 right after the time limit.
-        let a1 = try await demo.gameAnswer(questionID: qs[0].id, choice: try XCTUnwrap(game.correctChoice(for: qs[0].id)), ms: 2_000)
-        XCTAssertTrue(a1.correct)
-        XCTAssertEqual(a1.speedBonus, 5)
-        XCTAssertEqual(a1.xp, 15)
-        XCTAssertGreaterThan(a1.skill?.delta ?? 0, 0)
-        do {
-            _ = try await demo.gameAnswer(questionID: qs[0].id, choice: "a", ms: 1_000)
-            XCTFail("second answer accepted")
-        } catch { XCTAssertEqual((error as? APIError)?.status, 409) }
-        do {
-            _ = try await demo.gameAnswer(questionID: qs[1].id, choice: "z", ms: 1_000)
-            XCTFail("bad choice accepted")
-        } catch { XCTAssertEqual((error as? APIError)?.status, 422) }
-        do {
-            _ = try await demo.gameAnswer(questionID: "nope", choice: "a", ms: 1_000)
-            XCTFail("unknown question accepted")
-        } catch { XCTAssertEqual((error as? APIError)?.status, 404) }
+        let o = try API.decode(GameOutcomes.self, from: await demo.gameOutcomes(from: nil))
+        XCTAssertEqual(o.targets.count, 5)
+        let since = try API.decode(GameOutcomes.self, from: await demo.gameOutcomes(from: "1405/09/01"))
+        XCTAssertEqual(since.from, "1405/09/01")
+        XCTAssertTrue(since.targets.allSatisfy { $0.values.allSatisfy { $0.period >= "1405/09/01" } })
 
-        let a2 = try await demo.gameAnswer(questionID: qs[1].id, choice: try XCTUnwrap(game.wrongChoice(for: qs[1].id)), ms: 6_000)
-        XCTAssertFalse(a2.correct)
-        XCTAssertEqual(a2.xp, 0)
-        XCTAssertNotNil(a2.explanationFa)
-        XCTAssertLessThan(a2.skill?.delta ?? 0, 0)
-        let mid = try await demo.gameToday(since: nil).value
-        XCTAssertTrue(LoopPlanner.inProgress(mid, now: now))
-
-        let a3 = try await demo.gameAnswer(questionID: qs[2].id, choice: try XCTUnwrap(game.correctChoice(for: qs[2].id)), ms: 45_000)
-        XCTAssertTrue(a3.correct)
-        XCTAssertEqual(a3.speedBonus, 0)
-        XCTAssertEqual(a3.xp, 30)
-        // 248 + 20 + 15 + 30 = 313 → level 3, which unlocks hrc and concentrate.
-        XCTAssertEqual(a3.levelUp?.level, 3)
-        XCTAssertEqual(a3.profile.levelTitleFa, "معامله‌گر")
-        XCTAssertEqual(a3.missions.first { $0.id == "quiz3" }?.done, true)
-
-        // Calls: chips 4 (rebar holds 2); changing rebar's stake frees its chips.
-        let p1 = try await demo.gamePredict(target: "hrc_ime", direction: "down", stake: 3)
-        XCTAssertEqual(p1.chipsLeft, 1)
-        XCTAssertEqual(p1.missions.first { $0.id == "call" }?.done, true)
-        do {
-            _ = try await demo.gamePredict(target: "billet_ime", direction: "up", stake: 2)
-            XCTFail("over budget accepted")
-        } catch { XCTAssertEqual((error as? APIError)?.status, 422) }
-        let p2 = try await demo.gamePredict(target: "rebar_ime", direction: "flat", stake: 1)
-        XCTAssertEqual(p2.chipsLeft, 2)
-        XCTAssertEqual(p2.prediction.direction, "flat")
-
-        let t1 = try await demo.gameToday(since: nil).value
-        XCTAssertTrue(LoopPlanner.allDone(t1, now: now))
-        XCTAssertEqual(t1.missionsBonus?.claimed, true)
-        // 313 + 5 (new call) + 30 (all missions) = 348.
-        XCTAssertEqual(t1.profile.xp, 348)
-        XCTAssertEqual(t1.profile.playedToday, true)
-        XCTAssertEqual(t1.league?.points, 140 + 100)
-
-        let prof = try await demo.gameProfile().value
-        XCTAssertEqual(prof.profile.xp, 348)
-        XCTAssertEqual(prof.history.last?.day, "1405/09/15")
-        XCTAssertEqual(prof.history.last?.xp, 100)
-        XCTAssertTrue(prof.badges.first { $0.code == "streak_7" }?.isEarned ?? false)
-        let week = try await demo.leaderboard(period: "week").value
-        XCTAssertEqual(week.rows.first?.username, "demo")
-        XCTAssertEqual(week.rows.first?.points, 240)
-        let all = try await demo.leaderboard(period: "all").value
-        XCTAssertEqual(all.rows.first { $0.isMe }?.points, 348)
-    }
-
-    func testBossAndPlacement() async throws {
-        let demo = TestFiles.demoSource()
-        let game = try XCTUnwrap(demo.game)
-        let t0 = try await demo.gameToday(since: nil).value
-        let boss = LoopPlanner.bossQuestions(t0)
-        XCTAssertEqual(boss.count, 5)
-        let first = try await demo.gameAnswer(questionID: boss[0].id, choice: try XCTUnwrap(game.correctChoice(for: boss[0].id)), ms: 1_000)
-        // Boss: 2× (30 + 5).
-        XCTAssertEqual(first.xp, 70)
-        let afterFirst = try await demo.gameToday(since: nil).value
-        XCTAssertEqual(LoopPlanner.bossQuestions(afterFirst).count, 4)
-        for q in boss.dropFirst() {
-            _ = try await demo.gameAnswer(questionID: q.id, choice: try XCTUnwrap(game.correctChoice(for: q.id)), ms: 3_000)
-        }
-        let t1 = try await demo.gameToday(since: nil).value
-        XCTAssertEqual(t1.boss?.hp, 0)
-        XCTAssertEqual(t1.boss?.done, true)
-        XCTAssertTrue(LoopPlanner.bossQuestions(t1).isEmpty)
-        // The daily round is untouched by the boss.
-        XCTAssertEqual(LoopPlanner.unanswered(t1.quiz).count, 3)
-
-        let fresh = TestFiles.demoSource()
-        let g2 = try XCTUnwrap(fresh.game)
-        g2.forcePlacement()
-        let p = try await fresh.gameToday(since: nil).value
-        XCTAssertTrue(LoopPlanner.isPlacement(p))
-        XCTAssertEqual(Set(p.quiz?.questions.compactMap(\.skill) ?? []), Set(Fmt.skillAreas))
-        for q in p.quiz?.questions ?? [] {
-            _ = try await fresh.gameAnswer(questionID: q.id, choice: try XCTUnwrap(g2.correctChoice(for: q.id)), ms: 3_000)
-        }
-        let after = try await fresh.gameToday(since: nil).value
-        XCTAssertEqual(after.profile.placementDone, true)
-        XCTAssertEqual(after.quiz?.round, "daily")
-        XCTAssertEqual(LoopPlanner.unanswered(after.quiz).count, 3)
-    }
-
-    func testListsAndSources() async throws {
-        let demo = TestFiles.demoSource()
-        let all = try await demo.opportunities(family: nil, limit: 20).value
-        XCTAssertEqual(all.items.count, 7)
-        let margins = try await demo.opportunities(family: "margin_swing", limit: 20).value
-        XCTAssertEqual(margins.items.map(\.family), ["margin_swing", "margin_swing"])
+        let opp = try await demo.opportunities(family: nil, limit: 100).value
+        XCTAssertEqual(opp.items.count, 23)
+        let companies = try await demo.opportunities(family: "company", limit: 100).value
+        XCTAssertEqual(companies.items.count, 5)
         let three = try await demo.opportunities(family: nil, limit: 3).value
         XCTAssertEqual(three.items.count, 3)
         let quality = try await demo.quality().value
-        XCTAssertEqual(quality.overall, "warn")
+        XCTAssertEqual(quality.overall, "fail")
 
         // A stored sample, and a synthetic answer for a number game.json has no sample for.
         let stored = try await demo.provenance(.price(product: "rebar", source: "ime", ym: "1405/08")).value
         XCTAssertEqual(stored.evidence?.type, "ime_trades")
-        let synthetic = try await demo.provenance(.price(product: "hrc", source: "ime", ym: "1405/08")).value
-        XCTAssertNotNil(synthetic.value)
-        let fx = try await demo.provenance(.fx("free", ym: "1405/08")).value
-        XCTAssertEqual(fx.value, 2_987_000)
+        let synthetic = try await demo.provenance(.price(product: "pipe", source: "codal", ym: "1405/08")).value
+        XCTAssertTrue(synthetic.methodFa?.contains("داده نمونه") ?? false)
+        var seen = Set<String>()
+        for r in today.cards.compactMap(\.provenance) + opp.items.flatMap(\.provenance) where seen.insert(r.queryString).inserted {
+            let p = try await demo.provenance(r).value
+            XCTAssertFalse(p.titleFa.isEmpty, r.queryString)
+        }
         do {
             _ = try await demo.provenance(ProvRef(["kind": "weather"])).value
             XCTFail("unknown kind accepted")
         } catch { XCTAssertEqual((error as? APIError)?.status, 404) }
+    }
 
-        // Notifications newer than `since` only.
-        let since = try await demo.gameToday(since: "2026-12-06T00:00:00Z").value
-        XCTAssertEqual(since.notifications.map(\.kind), ["top_opportunity"])
+    func testDemoPlayer() throws {
+        let p = try XCTUnwrap(TestFiles.demoSource().demoPlayer)
+        XCTAssertEqual(p.level, 2)
+        XCTAssertEqual(p.streak, 6)
+        XCTAssertEqual(p.lastPlayedDay, "1405/09/15")
+        XCTAssertTrue(p.placementDone)
+        XCTAssertEqual(p.calls.count, 4)
+        XCTAssertTrue(p.calls.values.allSatisfy(\.isOpen))
+        XCTAssertEqual(p.missed.values.first?.dueDay, "1405/09/16")
+    }
+
+    /// Every captured question grades exactly one of its options as right.
+    func testEveryQuestionHasOneRightOption() async throws {
+        let demo = TestFiles.demoSource()
+        var checked = 0
+        for i in 0..<7 {
+            let c = try API.decode(GameContent.self, from: await demo.gameContent(day: GameDay.add("1405/09/16", -i), since: nil))
+            for q in (c.pool + c.placement + c.boss) where q.isPlayable {
+                var right = 0
+                for o in q.options {
+                    var e = GameEngine()
+                    let out = try e.submit(q, round: .daily, roundIDs: [q.id], day: c.day, week: c.week, choice: o.key,
+                                           timing: AnswerTiming(elapsed: 1, limit: q.timeLimitS), now: Date())
+                    if out.reveal.correct { right += 1 }
+                    XCTAssertTrue(q.options.contains { $0.key == out.reveal.correctChoice }, q.id)
+                }
+                XCTAssertEqual(right, 1, q.id)
+                checked += 1
+            }
+        }
+        XCTAssertGreaterThan(checked, 200)
     }
 }
