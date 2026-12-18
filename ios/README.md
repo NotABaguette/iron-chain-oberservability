@@ -23,9 +23,47 @@ loading / empty / error states, a "fetched … ago" line, source freshness, and 
 (the last good response per page is shown with an offline badge when the server can't be reached).
 Dark mode and Dynamic Type are supported.
 
-**Demo mode**: on the first screen tap «امتحان با داده نمونه». It uses the web app's mock data
-(`frontend/src/api/mock.ts`), exported to `IronChain/Resources/DemoData/demo.json` by
-`node ios/tools/gen-demo-data.mjs` (re-run it after changing mock.ts).
+**Demo mode**: on the first screen tap «امتحان با داده نمونه». It shows one snapshot of real backend
+responses (`IronChain/Resources/DemoData/demo.json` for the pages, `game.json` for the game), captured
+by `ios/tools/capture-backend.py` (see *Captured data* below) with the server clock frozen at
+2026-12-07 09:00 UTC (1405/09/16). The demo clock starts there, and demo progress is kept in memory
+only (a sample player is loaded each time; nothing is written to disk).
+
+## Game and trade journal: everything stays on the phone
+
+The backend serves the game's *content* only: `GET /api/game/content?day=&since=` (brief cards, the
+question pool with sealed answers, the week's boss, the call targets, notices) and
+`GET /api/game/outcomes?from=` (the final values calls are graded against). There is no league and no
+game endpoint that takes the player's data. Everything the player does is computed and kept on the
+phone (`IronChain/Core`, no SwiftUI):
+
+- `GameEngine` (rules of `docs/api-contract.md`): picks today's 3 questions from the pool (level cap,
+  weakest skill, missed concepts back after 2 days), placement round, XP and speed bonus, Elo per
+  skill, streak with freezes, the weekly boss, calls with chips and stakes (resolved from the
+  outcomes), missions, badges. `SealedAnswer` keeps the right option unreadable (also when printed)
+  until the answer is submitted. `QuizTimer` pauses in the background; *extended* and *off* modes
+  give no speed bonus, and VoiceOver turns the standard timer off.
+- `GameStore`: one JSON file, `Application Support/IronChain/player.json`, written atomically with
+  complete file protection (unreadable while the phone is locked). A newer-version file opens
+  read-only; an unreadable one is moved aside, never deleted. `ContentCache` keeps each day's content
+  as fetched (so today's picks never change), 45 days.
+- `TradeJournal`: your own deals (buy/sell, product, tons, price per ton in IRR or USD, Jalali date,
+  optional counterparty, place and note), with a monthly summary. Each deal is compared with the
+  market on the phone: the app downloads fixed, whole series (`/api/series/prices` for every product
+  from IME, Codal and global, `/api/fx`) and computes the gap itself, converted with the free dollar
+  (buy: (market − price) / market, sell: (price − market) / market). No request carries a deal field
+  (tested in `JournalTests.testRequestsCarryNoDealDetails`).
+- `Backup`: «داده‌های من» exports a versioned JSON file (game + journal) through the share sheet,
+  imports one with a merge (newer wins by id; a dry-run summary first) and erases everything behind a
+  confirmation. **An iPhone backup (iCloud Backup or a Finder backup) already includes the app's data**,
+  so a restored phone keeps its progress and deals; the export is for moving to another phone or
+  keeping a copy.
+- `NotificationPlanner`: local notifications only, at most one a day, informational wording, never an
+  app-icon badge, quiet hours respected. A call result beats a server notice (`top_opportunity`,
+  `data_warning`, each shown once by id), which beats the daily reminder; "streak at risk" only on a
+  day with nothing else; reminders stop 3 days after the app was last opened.
+
+The game and journal screens come after their mockups are approved; the core and its tests are here.
 
 ## Design (v2)
 
@@ -107,20 +145,38 @@ ios/
   project.yml                 XcodeGen spec (app + unit tests)
   IronChain/App               app entry, session state, global controls
   IronChain/Core              models (= frontend/src/api/types.ts), API client, cache, Keychain, demo data, formatting;
-                              game models, demo game, game logic and notification planning (no SwiftUI)
+                              game content models, rules engine, sealed answers, player store, controllers,
+                              trade journal, backup and notification planning (no SwiftUI)
   IronChain/UI                theme/fonts, list loader, filter sheet, charts
   IronChain/Views             pages
   IronChain/Resources         fonts, assets, DemoData/demo.json, DemoData/game.json
   IronChainTests              decoding tests (real backend responses in Fixtures/backend), demo data, Persian/Jalali formatting,
-                              game decoding, demo game play and game logic
-  tools/gen-demo-data.mjs     regenerates demo.json from mock.ts
-  tools/make-game-demo.py     writes DemoData/game.json and the game fixtures from demo.json
+                              game rules, store, journal, backup, notification plan, a demo day end to end
+  tools/capture-backend.py    captures demo.json, game.json and the fixtures from the backend (on a copy of data/)
+  tools/gen-demo-data.mjs     older synthetic demo.json from mock.ts (offline fallback; not the shipped demo)
+  tools/enrich-demo-data.py   reshapes a synthetic demo.json (do not run it on the captured snapshot)
 ```
 
-The fixtures in `IronChainTests/Fixtures/backend` are real responses of the FastAPI app, captured with
-the backend's own test world (`tests/test_api_auth.py::app_db`) for every read endpoint. The fixtures of
-the mobile endpoints (`game_*`, `opportunities`, `quality*`, `provenance_*`, `error_409`,
-`error_404_provenance`, `error_422_validation`) are hand-made to `docs/api-contract.md` by
-`python3 ios/tools/make-game-demo.py`, which also writes the demo game (`DemoData/game.json`: the API
-responses keyed by endpoint, plus `_answers`, `_provenance` and `_placement`). Both can be replaced by
-responses captured from the backend in the same format.
+### Captured data
+
+The fixtures in `IronChainTests/Fixtures/backend` are real responses of the FastAPI app. The read
+endpoints were captured with the backend's own test world (`tests/test_api_auth.py::app_db`); the game
+content and outcomes, `opportunities`, `quality`, `provenance_*`, `error_404_provenance` and
+`error_422_*` are captured by
+
+```sh
+python3 ios/tools/capture-backend.py --data data --work /tmp/capture --demo-json
+```
+
+which copies the data folder to `--work` (the tracked `data/` is never written), starts the backend
+there with the clock frozen (`--now`, default 2026-12-07T09:00:00Z), logs in as a throw-away viewer,
+captures `--days` days of content and writes `DemoData/game.json` (responses keyed by endpoint, plus
+`_now`, `_provenance` and `_player`, a sample player whose calls resolve against the captured
+outcomes), the fixtures and, with `--demo-json`, `DemoData/demo.json` (`me` and `admin_*` are kept
+from the existing file). The server is stopped by its PID when the capture ends. Two fixtures are
+derived rather than captured: `game_content_tolerant` and `quality_no_audit` (values the app does not
+know yet, to test tolerant decoding); `provenance_manual` stays hand-made while the data has no manual
+price.
+
+Unit tests also run with a plain `swift test` outside Xcode: `TestFiles` looks for the fixtures and the
+demo files next to the sources when they are not in the test bundle.
