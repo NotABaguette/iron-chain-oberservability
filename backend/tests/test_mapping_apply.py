@@ -71,7 +71,7 @@ def test_seed_rules_map_fixture(seeded_session):
     assert by_pk[693357] == ("billet", False)      # the same bloom sold forward
     assert by_pk[694056] == ("rebar", True)        # rebar 14-20 A3, forward
     assert by_pk[694052] == ("rebar", False)       # medium rebar without grade
-    assert by_pk[694068] == ("hrc", True)          # plain «ورق گرم», Kavian, cash
+    assert by_pk[694068] == ("hrc", False)         # plain «ورق گرم» from Kavian: not Mobarakeh
     assert by_pk[692986] == ("concentrate", True)
     assert by_pk[692974] == ("pellet", True)
     assert by_pk[693109] == ("dri", True)

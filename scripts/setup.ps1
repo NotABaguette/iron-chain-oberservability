@@ -7,7 +7,10 @@
   - Installs backend\requirements.lock.txt from the offline wheels\ folder when it holds
     wheels (no internet needed), otherwise from PyPI. -Online forces PyPI.
   - Copies .env.example to .env if there is no .env yet.
-  - Runs "db init" (migrations) and "db seed" (inserts missing reference rows only).
+  - Runs "db init" (migrations) and "db seed" (inserts missing reference rows only), then
+    "orechain.mapping.sync --source ime": the IME mapping rules and product spec labels
+    follow the seeds (stale seed rules removed, rules added in the app kept), and trades
+    are mapped again. Changes nothing on a fresh install or when nothing changed.
   Safe to run again.
 
 .PARAMETER Python
@@ -73,6 +76,7 @@ Push-Location -LiteralPath $Backend
 try {
     Invoke-Checked $Py @('-m', 'orechain', 'db', 'init') 'db init'
     Invoke-Checked $Py @('-m', 'orechain', 'db', 'seed') 'db seed'
+    Invoke-Checked $Py @('-m', 'orechain.mapping.sync', '--source', 'ime') 'mapping sync'
 } finally {
     Pop-Location
 }

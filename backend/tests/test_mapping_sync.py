@@ -129,6 +129,46 @@ def test_cli_dry_run(db_engine, tmp_path, capsys):
 
 
 def test_project_seeds_sync_cleanly(seeded_session):
-    """A fresh install already equals the seeds: nothing to change, no ties but the fallbacks."""
+    """A fresh install already equals the seeds: nothing to change (setup runs it every time)."""
     rep = sync.sync(seeded_session, "ime", ROOT_DIR / "seeds")
     assert (rep["inserted"], rep["updated"], rep["deleted"]) == (0, 0, 0)
+    assert rep["mapping"]["total"] == 0 and rep["mapping"]["changed"] == 0
+    assert rep["labels_updated"] == [] and rep["labels_kept"] == []
+
+
+def test_spec_labels_follow_the_seeds_unless_edited(seeded_session):
+    s = seeded_session
+    prod = {p.code: p for p in s.scalars(select(Product))}
+    want = {c: prod[c].benchmark_spec for c in ("billet", "slab", "rebar", "hrc")}
+    prod["billet"].benchmark_spec = "بلوم 150×150 5SP"   # the label shipped before
+    prod["hrc"].benchmark_spec = "ورق گرم"               # the label shipped before
+    prod["slab"].benchmark_spec = None                   # never set
+    prod["rebar"].benchmark_spec = "میلگرد ۱۴ تا ۲۰ ما"   # changed by hand
+    s.commit()
+
+    rep = sync.sync(s, "ime", ROOT_DIR / "seeds", dry_run=True)
+    assert len(rep["labels_updated"]) == 3
+    s.expire_all()
+    assert prod["billet"].benchmark_spec == "بلوم 150×150 5SP"  # dry run wrote nothing
+
+    rep = sync.sync(s, "ime", ROOT_DIR / "seeds")
+    s.commit()
+    assert sorted(x.split(":")[0] for x in rep["labels_updated"]) == ["billet", "hrc", "slab"]
+    assert [x.split(":")[0] for x in rep["labels_kept"]] == ["rebar"]
+    assert prod["billet"].benchmark_spec == want["billet"] == "بلوم 150×150 3SP/5SP، نقدی"
+    assert prod["hrc"].benchmark_spec == want["hrc"] == "ورق گرم فولاد مبارکه"
+    assert prod["slab"].benchmark_spec == want["slab"]
+    assert prod["rebar"].benchmark_spec == "میلگرد ۱۴ تا ۲۰ ما"
+    assert sync.sync(s, "ime", ROOT_DIR / "seeds")["labels_updated"] == []
+
+
+def test_setup_scripts_sync_after_seed():
+    commands = {
+        "scripts/linux/setup.sh": ('"$VENV_PY" -m orechain db seed',
+                                   '"$VENV_PY" -m orechain.mapping.sync --source ime'),
+        "scripts/setup.ps1": ("@('-m', 'orechain', 'db', 'seed')",
+                              "@('-m', 'orechain.mapping.sync', '--source', 'ime')"),
+    }
+    for script, (seed, step) in commands.items():
+        text = (ROOT_DIR / script).read_text(encoding="utf-8")
+        assert 0 < text.index(seed) < text.index(step), script

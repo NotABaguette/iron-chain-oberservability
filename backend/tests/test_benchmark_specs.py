@@ -20,6 +20,7 @@ CASH, CASH_M, FWD, FWD_M, CREDIT = "نقدی", "نقدی (مچینگ)", "سلف"
 IMIDRO = "سازمان توسعه و نوسازی معادن و صنایع معدنی ایران"
 MAHAN = "توسعه فرآوری صنایع و معادن ماهان سیرجان"
 ESFAHAN = "ذوب آهن اصفهان"
+MOBARAKEH = "فولاد مبارکه اصفهان"
 
 
 # --- the rule engine's field conditions ------------------------------------------------
@@ -136,15 +137,20 @@ SPEC_CASES = [
     ("1-1-99", "نبشی 5", "فولاد الماس یزد", CREDIT, ("sections", True)),
     ("1-1-78", "ناودانی 12", "صنایع فولاد کبکان", CASH, ("sections", True)),
     ("1-1-99", "نبشی 5", "نورد فولاد خاوران", FWD, ("sections", False)),
-    # HRC: the plain name «ورق گرم», not Mobarakeh's monthly HR auction, B/C grade names,
-    # off-grade sheet or Oxin's heavy plate
-    ("1-1-9", "ورق گرم", "فولاد کاویان", CASH, ("hrc", True)),
-    ("1-1-9", "ورق گرم", "مجتمع فولاد گیلان", FWD, ("hrc", True)),
-    ("1-1-9", "ورق گرم", "فولاد اکسین خوزستان", CASH, ("hrc", False)),
-    ("1-1-9", "ورق گرم HR", "فولاد مبارکه اصفهان", FWD, ("hrc", False)),
+    # HRC: Mobarakeh Steel's standard coil only (its monthly HR lot, B/C before 1399, its
+    # plain «ورق گرم» lots); other mills, Oxin plate, off-grade and thickness lots are not
+    ("1-1-9", "ورق گرم HR", MOBARAKEH, FWD, ("hrc", True)),
+    ("1-1-9", "ورق گرم HR", MOBARAKEH, FWD_M, ("hrc", True)),
+    ("1-1-9", "ورق گرم B", MOBARAKEH, FWD, ("hrc", True)),
+    ("1-1-9", "ورق گرم C", MOBARAKEH, CASH, ("hrc", True)),
+    ("1-1-9", "ورق گرم", MOBARAKEH, CASH, ("hrc", True)),
+    ("1-1-9", "ورق گرم", "فولاد کاویان", CASH, ("hrc", False)),
     ("1-1-9", "ورق گرم B", "مجتمع فولاد گیلان", CASH, ("hrc", False)),
-    ("1-1-9", "ورق خارج از گونه BJ", "فولاد مبارکه اصفهان", CASH, ("hrc", False)),
-    ("1-1-9", "ورق گرم", "فولاد کاویان", CREDIT, ("hrc", False)),
+    ("1-1-9", "ورق گرم", "فولاد اکسین خوزستان", CASH, ("hrc", False)),
+    ("1-1-9", "ورق خارج از گونه BJ", MOBARAKEH, CASH, ("hrc", False)),
+    ("1-1-9", "ورق گرم 8 تا 12.49", MOBARAKEH, CASH, ("hrc", False)),
+    ("1-1-9", "ورق گرم HR", MOBARAKEH, CREDIT, ("hrc", False)),
+    ("1-1-2580", "ورق گرم نوردکاران", MOBARAKEH, FWD, ("hrc", False)),
     # CRC / galvanized: the standard grade names
     ("1-1-10", "ورق سرد B", "فولاد مبارکه اصفهان", CASH, ("crc", True)),
     ("1-1-10", "ورق سرد 0/5 تا 2", "فولاد مبارکه اصفهان", CASH, ("crc", False)),

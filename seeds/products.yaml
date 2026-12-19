@@ -1,84 +1,104 @@
 # Products of the chain. `code` values are the API contract's product codes — do not rename.
 # stage: ore | concentrate | pellet | dri | scrap | semi | long | flat | pipe
-# benchmark_spec: the one spec used as this product's benchmark price (editable).
+# benchmark_spec: the one spec used as this product's benchmark price (the rules in
+#   mapping_ime.yaml define it); cash = نقدی, forward = سلف, credit = نسیه.
+# previous_specs: labels shipped before. `python -m orechain.mapping.sync --source ime`
+#   replaces a database label that is empty or still one of these with benchmark_spec;
+#   a label changed by hand is left alone. `db seed --force` overwrites every label.
 products:
   - code: ore
     name_fa: سنگ آهن دانه‌بندی (کلوخه)
     stage: ore
     sort_order: 10
-    benchmark_spec: سنگ آهن دانه‌بندی
+    benchmark_spec: سنگ آهن دانه‌بندی چهار معدن پرعیار، نقدی و سلف
+    previous_specs: [سنگ آهن دانه‌بندی]
   - code: concentrate
     name_fa: کنسانتره سنگ آهن
     stage: concentrate
     sort_order: 20
-    benchmark_spec: کنسانتره
+    benchmark_spec: کنسانتره، نقدی و سلف
+    previous_specs: [کنسانتره]
   - code: pellet
     name_fa: گندله
     stage: pellet
     sort_order: 30
-    benchmark_spec: گندله
+    benchmark_spec: گندله، نقدی و سلف
+    previous_specs: [گندله]
   - code: dri
     name_fa: آهن اسفنجی
     stage: dri
     sort_order: 40
-    benchmark_spec: آهن اسفنجی
+    benchmark_spec: آهن اسفنجی، نقدی
+    previous_specs: [آهن اسفنجی]
   - code: hbi
     name_fa: آهن اسفنجی فشرده (HBI)
     stage: dri
     sort_order: 45
-    benchmark_spec: HBI
+    benchmark_spec: آهن اسفنجی بریکت (HBI)، نقدی و سلف
+    previous_specs: [HBI]
   - code: scrap
     name_fa: قراضه آهن
     stage: scrap
     sort_order: 50
-    benchmark_spec: قراضه آهن
+    benchmark_spec: قراضه آهن، نقدی و سلف
+    previous_specs: [قراضه آهن]
   - code: billet
     name_fa: شمش (بیلت/بلوم)
     stage: semi
     sort_order: 70
-    benchmark_spec: بلوم 150×150 5SP
+    benchmark_spec: بلوم 150×150 3SP/5SP، نقدی
+    previous_specs: [بلوم 150×150 5SP]
   - code: slab
     name_fa: اسلب
     stage: semi
     sort_order: 75
-    benchmark_spec: اسلب
+    benchmark_spec: تختال C، سلف
+    previous_specs: [اسلب]
   - code: rebar
     name_fa: میلگرد
     stage: long
     sort_order: 80
-    benchmark_spec: میلگرد A3 سایز 14 تا 20
+    benchmark_spec: میلگرد A3 سایز 14 تا 20، نقدی و سلف
+    previous_specs: [میلگرد A3 سایز 14 تا 20]
   - code: beam
     name_fa: تیرآهن
     stage: long
     sort_order: 82
-    benchmark_spec: تیرآهن
+    benchmark_spec: تیرآهن 14 تا 18 ذوب آهن اصفهان، نقدی و سلف
+    previous_specs: [تیرآهن]
   - code: sections
     name_fa: نبشی و ناودانی
     stage: long
     sort_order: 84
-    benchmark_spec: نبشی و ناودانی
+    benchmark_spec: نبشی و ناودانی، نقدی و نسیه
+    previous_specs: [نبشی و ناودانی]
   - code: wire_rod
     name_fa: مفتول (کلاف)
     stage: long
     sort_order: 86
-    benchmark_spec: مفتول
+    benchmark_spec: مفتول 5.5 و 6.5، نقدی و سلف
+    previous_specs: [مفتول]
   - code: hrc
     name_fa: ورق گرم
     stage: flat
     sort_order: 90
-    benchmark_spec: ورق گرم
+    benchmark_spec: ورق گرم فولاد مبارکه
+    previous_specs: [ورق گرم]
   - code: crc
     name_fa: ورق سرد
     stage: flat
     sort_order: 92
-    benchmark_spec: ورق سرد
+    benchmark_spec: ورق سرد B، نقدی و سلف
+    previous_specs: [ورق سرد]
   - code: galvanized
     name_fa: ورق گالوانیزه (پوشش‌دار)
     stage: flat
     sort_order: 94
-    benchmark_spec: ورق گالوانیزه
+    benchmark_spec: ورق گالوانیزه G، نقدی و سلف
+    previous_specs: [ورق گالوانیزه]
   - code: pipe
     name_fa: لوله فولادی
     stage: pipe
     sort_order: 100
-    benchmark_spec: لوله
+    benchmark_spec: لوله، نقدی و سلف
+    previous_specs: [لوله]
