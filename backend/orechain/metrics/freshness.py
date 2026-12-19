@@ -13,6 +13,7 @@ from datetime import date
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from orechain.core import clock
 from orechain.core.jalali import jdate_str, month_last_day, to_gregorian
 from orechain.models import CompanyMonth, FxRate, ImeTrade, MktObs, NationalStat, PriceObs
 
@@ -36,7 +37,7 @@ def _period_end(y: int | None, m: int | None) -> tuple[date | None, str | None]:
 
 
 def freshness(session: Session, today: date | None = None) -> list[dict]:
-    today = today or date.today()
+    today = today or clock.tehran_date()
     last: dict[str, tuple[date | None, str | None]] = {}
     g = session.scalar(select(func.max(ImeTrade.gdate)).where(ImeTrade.qty > 0))
     last["ime"] = (g, jdate_str(g) if g else None)

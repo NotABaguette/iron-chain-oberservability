@@ -60,6 +60,7 @@ from pathlib import Path
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from orechain.core import clock
 from orechain.core.jalali import jdate_str, jym, to_gregorian
 from orechain.metrics.common import current_ym, month_grid, prev_ym, products
 from orechain.metrics.freshness import NAMES, ORDER, THRESHOLD_DAYS, freshness
@@ -98,12 +99,11 @@ _IME_WINDOW = re.compile(r"^(\d+)-(\d+):(\d{4}/\d{2}/\d{2})-(\d{4}/\d{2}/\d{2})$
 
 
 def _now() -> datetime:
-    return datetime.now(UTC)
+    return clock.now()  # the app clock, so ORECHAIN_NOW applies
 
 
 def tehran_today(now: datetime | None = None) -> date:
-    from orechain.scheduler import TEHRAN
-    return (now or _now()).astimezone(TEHRAN).date()
+    return clock.tehran_date(now or _now())
 
 
 def iso_z(dt: datetime | None) -> str | None:
