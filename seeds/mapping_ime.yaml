@@ -126,11 +126,11 @@ rules:
   - {category: "1-1-24", product: scrap, priority: 50, note: "Scrap on credit"}
 
   # --- flat products -----------------------------------------------------------------
-  - {category: "1-1-9", pattern: '^ورق گرم$', product: hrc, is_benchmark: true, priority: 100,
-     producer: '^(?!فولاد اکسین)', contract: *cash_forward,
-     note: "HRC sold under the plain name «ورق گرم» (coil from Gilan, Kavian, Atieh, RSP, Khorramabad, Esfahan, Mobarakeh lots), cash and forward; mills within ±3% of each other. Left out: Mobarakeh's monthly «ورق گرم HR» auction (one ~240,000 t lot a month that alone sets the weekly average in its week), B/C grade names (Mobarakeh until 1399; other mills since 1405/03 at -15%), off-grade sheet and Oxin's heavy plate (+8%). Continuous from 1402"}
+  - {category: "1-1-9", pattern: '^ورق گرم( (HR|B|C))?$', product: hrc, is_benchmark: true,
+     priority: 100, producer: '^فولاد مبارکه', contract: *cash_forward,
+     note: "Mobarakeh Steel's standard HRC: its monthly «ورق گرم HR» lot (~240,000 t, forward for delivery in 2-3 months) since 1399/12, «ورق گرم B»/«C» before, and its occasional plain «ورق گرم» lots. Thin by design: 1-2 trades a month, most weeks have none. Left out: other mills (plain «ورق گرم», B grade at -15% since 1405/03), Oxin's heavy plate, off-grade and thickness-named lots, automotive/re-roller sub-categories"}
   - {category: "1-1-9", product: hrc, priority: 50,
-     note: "Mobarakeh HR auction, B/C grades, off-grade, thickness-named lots, Oxin plate, credit lots"}
+     note: "Other mills, Oxin plate, off-grade and thickness-named lots, credit lots"}
   - {category: "1-1-148", product: hrc, priority: 50, note: "HRC basket"}
   - {category: "1-1-1503", product: hrc, priority: 50, note: "HRC HB"}
   - {category: "1-1-1504", product: hrc, priority: 50, note: "HRC HC"}

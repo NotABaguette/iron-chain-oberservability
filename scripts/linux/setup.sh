@@ -9,7 +9,10 @@
 #   (pip --no-index) when that folder holds wheels; otherwise from PyPI (any of 3.12-3.14).
 #   --online forces PyPI.
 # - Copies .env.example to .env if there is no .env yet (mode 600).
-# - Runs "db init" (migrations) and "db seed" (inserts missing reference rows only).
+# - Runs "db init" (migrations) and "db seed" (inserts missing reference rows only), then
+#   "orechain.mapping.sync --source ime": the IME mapping rules and product spec labels
+#   follow the seeds (stale seed rules removed, rules added in the app kept), and trades are
+#   mapped again. Changes nothing on a fresh install or when nothing changed.
 #
 # Run it as the user that will run the service (e.g. sudo -u orechain ...), so that
 # .env, backend/.venv and data/ are owned by that user.
@@ -125,6 +128,7 @@ fi
 cd "$BACKEND"
 "$VENV_PY" -m orechain db init || die "db init failed"
 "$VENV_PY" -m orechain db seed || die "db seed failed"
+"$VENV_PY" -m orechain.mapping.sync --source ime || die "mapping sync failed"
 
 cat <<EOF
 

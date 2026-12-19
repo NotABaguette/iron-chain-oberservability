@@ -10,9 +10,13 @@ one keeps matching. This makes the rules of one source equal to the YAML:
 - a YAML rule not in the database is inserted;
 - a database rule that is not in the YAML is deleted, unless it was added in the app
   (audit log ``mapping_rule.create``): those are kept and listed;
-- then the source's rows are mapped again with the new rules (``apply_ime`` for IME).
+- then the source's rows are mapped again with the new rules (``apply_ime`` for IME);
+- for IME, each product's ``benchmark_spec`` label is set from ``products.yaml`` when the
+  database still holds an empty label or one shipped before (``previous_specs``); a label
+  changed by hand is kept and listed.
 
-Run it, with the web server and the scheduler stopped, after ``db init`` and ``db seed``::
+The setup scripts run it after ``db init`` and ``db seed``; on a fresh install it changes
+nothing. By hand, with the web server and the scheduler stopped::
 
     python -m orechain.mapping.sync --source ime --dry-run   # show what would change
     python -m orechain.mapping.sync --source ime
@@ -68,11 +72,16 @@ def _key(obj: MappingRule | dict) -> tuple:
     return tuple(get(k) for k in KEY)
 
 
-def plan(session: Session, source: str, seeds_dir: Path | None = None) -> Plan:
-    from orechain.seeding import _Loader
+def _seeds_dir(seeds_dir: Path | None) -> Path:
     if seeds_dir is None:
         from orechain.core.config import get_settings
         seeds_dir = get_settings().seeds_dir
+    return Path(seeds_dir)
+
+
+def plan(session: Session, source: str, seeds_dir: Path | None = None) -> Plan:
+    from orechain.seeding import _Loader
+    seeds_dir = _seeds_dir(seeds_dir)
     wanted: dict[tuple, dict[str, Any]] = {}
     for _name, key, values in _Loader(session, Path(seeds_dir), False).mapping_items(source):
         wanted.setdefault(_key(key), values)  # a repeated YAML rule: the first one counts
@@ -99,6 +108,30 @@ def plan(session: Session, source: str, seeds_dir: Path | None = None) -> Plan:
         for r in rows:
             (out.keep_app if r.id in made_in_app else out.delete).append(r)
     return out
+
+
+def spec_labels(session: Session, seeds_dir: Path | None = None
+                ) -> tuple[list[str], list[str]]:
+    """Set ``product.benchmark_spec`` from products.yaml where it is unchanged by hand.
+
+    A label is replaced when it is empty or equals one of the item's ``previous_specs``
+    (labels shipped before); any other label was edited by hand and is kept. Returns
+    (updated, kept) as readable lines.
+    """
+    from orechain.seeding import _read
+    updated, kept = [], []
+    for it in _read(_seeds_dir(seeds_dir) / "products.yaml", "products"):
+        want = it.get("benchmark_spec")
+        p = session.scalar(select(Product).where(Product.code == it["code"]))
+        if p is None or not want or p.benchmark_spec == want:
+            continue
+        if not p.benchmark_spec or p.benchmark_spec in (it.get("previous_specs") or []):
+            updated.append(f"{p.code}: {p.benchmark_spec or '-'} -> {want}")
+            p.benchmark_spec = want
+        else:
+            kept.append(f"{p.code}: {p.benchmark_spec} (changed by hand; seeds: {want})")
+    session.flush()
+    return updated, kept
 
 
 def execute(session: Session, p: Plan) -> None:
@@ -160,6 +193,7 @@ def sync(session: Session, source: str = "ime", seeds_dir: Path | None = None,
         from orechain.mapping.apply import apply_ime
         report["mapping"] = apply_ime(session)
         report["ties"], report["tie_examples"] = ime_ties(session)
+        report["labels_updated"], report["labels_kept"] = spec_labels(session, seeds_dir)
     elif source == "codal":
         import importlib
         try:
@@ -187,6 +221,11 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--seeds-dir", type=Path, default=None)
     ap.add_argument("--dry-run", action="store_true", help="show the changes, write nothing")
     args = ap.parse_args(argv)
+    for stream in (sys.stdout, sys.stderr):  # Persian names, also when output is redirected
+        try:
+            stream.reconfigure(encoding="utf-8")
+        except (AttributeError, ValueError):
+            pass
     from orechain.core.db import session_scope
     with session_scope() as s:
         rep = sync(s, args.source, args.seeds_dir, dry_run=args.dry_run)
@@ -198,6 +237,10 @@ def main(argv: list[str] | None = None) -> int:
             print(f"  {what:<6} {line}")
     for line in rep["kept_app_rules"]:
         print(f"  kept   {line} (added in the app)")
+    for line in rep.get("labels_updated", []):
+        print(f"  label  {line}")
+    for line in rep.get("labels_kept", []):
+        print(f"  label  kept {line}")
     m = rep.get("mapping")
     if isinstance(m, dict) and "total" in m:
         print(f"  trades: {m['total']} rows, mapped {m['mapped']} (benchmark {m['benchmark']}), "
