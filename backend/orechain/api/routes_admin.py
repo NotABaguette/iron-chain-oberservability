@@ -16,7 +16,7 @@ from orechain.api.deps import (CurrentUser, get_db, product_id, record_write, re
 from orechain.core.jalali import parse_jdate, parse_ym
 from orechain.core.security import hash_password
 from orechain.core.textnorm import normalize_fa, to_number
-from orechain.mapping.rules import compile_pattern
+from orechain.mapping.rules import validate_pattern
 from orechain.metrics.common import ym as fmt_ym
 from orechain.models import (ChainLink, ChainLinkInput, CollectorRun, Company, EnergyTariff,
                              MappingRule, NationalStat, OfficialRatio, PriceObs, Product, User)
@@ -349,8 +349,8 @@ def create_rule(body: RuleBody, db: Session = Depends(get_db),
         raise HTTPException(422, "دست‌کم یکی از «دسته» یا «الگو» لازم است.")
     if pattern:
         try:
-            compile_pattern(pattern)
-        except re.error as exc:
+            validate_pattern(pattern)
+        except (re.error, ValueError) as exc:
             raise HTTPException(422, f"الگوی عبارت منظم نامعتبر است: {exc}") from None
     company_id = None
     if body.company:

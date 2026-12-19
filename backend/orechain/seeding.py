@@ -11,7 +11,9 @@ every item of a file (item values win).
 """
 from __future__ import annotations
 
+import re
 from collections import Counter
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
@@ -20,6 +22,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from orechain.core.jalali import parse_ym
+from orechain.mapping.rules import compose_pattern, validate_pattern
 from orechain.models import (ChainLink, ChainLinkInput, Company, EnergyTariff, MappingRule,
                              OfficialRatio, Product)
 
@@ -150,29 +153,47 @@ class _Loader:
             self._upsert("official_ratio", existing, OfficialRatio, values)
         self.s.flush()
 
-    def mappings(self) -> None:
+    def mapping_items(self, source: str | None = None
+                      ) -> Iterator[tuple[str, dict[str, Any], dict[str, Any]]]:
+        """``(file name, natural key, values)`` for every rule in ``mapping_*.yaml``.
+
+        A rule's ``producer`` / ``contract`` / ``talar`` keys are folded into the stored
+        pattern (``orechain.mapping.rules.compose_pattern``), so they are part of its key.
+        """
         for path in sorted(self.dir.glob("mapping_*.yaml")):
             doc = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
             file_source = doc.get("source")
             for it in doc.get("rules") or []:
-                source = it.get("source") or file_source
-                if source not in ("ime", "codal", "bazaar"):
+                src = it.get("source") or file_source
+                if src not in ("ime", "codal", "bazaar"):
                     raise SeedError(f"{path.name}: rule needs source ime|codal|bazaar: {it}")
+                if source is not None and src != source:
+                    continue
+                pattern = compose_pattern(it.get("pattern"), it.get("producer"),
+                                          it.get("contract"), it.get("talar"))
+                try:
+                    validate_pattern(pattern)
+                except (re.error, ValueError) as e:
+                    raise SeedError(f"{path.name}: bad pattern {pattern!r}: {e}") from e
                 key = {
-                    "source": source,
+                    "source": src,
                     "category": str(it["category"]) if it.get("category") is not None else None,
-                    "pattern": it.get("pattern") or None,
+                    "pattern": pattern,
                     "company_id": self.company_id(it.get("company")),
                     "product_id": self.product_id(it["product"]),
                     "market": it.get("market"),
                 }
-                existing = self.s.scalar(select(MappingRule).where(
-                    *[getattr(MappingRule, k).is_(None) if v is None
-                      else getattr(MappingRule, k) == v for k, v in key.items()]))
                 values = {**key, "is_benchmark": bool(it.get("is_benchmark", False)),
                           "priority": int(it.get("priority", 0)), "note": it.get("note")}
-                self._upsert("mapping_rule", existing, MappingRule, values)
-            self.s.flush()
+                yield path.name, key, values
+
+    def mappings(self) -> None:
+        for _name, key, values in self.mapping_items():
+            existing = self.s.scalar(select(MappingRule).where(
+                *[getattr(MappingRule, k).is_(None) if v is None
+                  else getattr(MappingRule, k) == v for k, v in key.items()]))
+            self._upsert("mapping_rule", existing, MappingRule, values)
+        self.s.flush()
 
 
 def load_seeds(session: Session, seeds_dir: Path | None = None, force: bool = False

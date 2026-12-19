@@ -25,15 +25,19 @@ RIAL = "ریال"
 
 
 def map_ime_row(rules: list[Rule], goods_name: str | None, category: str | None,
-                currency: str | None) -> tuple[int | None, bool]:
+                currency: str | None, producer: str | None = None,
+                contract_type: str | None = None, talar: str | None = None
+                ) -> tuple[int | None, bool]:
     """(product_id, is_benchmark) for one IME row; non-rial rows are never mapped.
 
     Non-rial rows (e.g. an export ring quoted in USD) would mix currencies in a rial
-    price series, so they stay unmapped and visible in the review list.
+    price series, so they stay unmapped and visible in the review list. ``producer``,
+    ``contract_type`` and ``talar`` feed the rules' field conditions (see ``rules``).
     """
     if currency is not None and currency.strip() not in ("", RIAL):
         return None, False
-    hit = match(rules, name=goods_name, category=category)
+    hit = match(rules, name=goods_name, category=category, producer=producer,
+                contract_type=contract_type, talar=talar)
     if hit is None:
         return None, False
     return hit[0], bool(hit[1])
@@ -43,16 +47,17 @@ def apply_ime(session: Session) -> dict[str, int]:
     """Re-map all IME trades. Returns counts: total, mapped, unmapped, benchmark, changed."""
     rules = load_rules(session, "ime")
     rows = session.execute(select(ImeTrade.id, ImeTrade.goods_name, ImeTrade.category,
-                                  ImeTrade.currency, ImeTrade.product_id,
-                                  ImeTrade.is_benchmark)).all()
+                                  ImeTrade.currency, ImeTrade.producer,
+                                  ImeTrade.contract_type, ImeTrade.talar,
+                                  ImeTrade.product_id, ImeTrade.is_benchmark)).all()
     cache: dict[tuple, tuple[int | None, bool]] = {}
     changes: list[dict] = []
     stats = {"total": len(rows), "mapped": 0, "unmapped": 0, "benchmark": 0, "changed": 0}
-    for rid, name, cat, cur, pid, bench in rows:
-        key = (name, cat, cur)
+    for rid, name, cat, cur, producer, contract, talar, pid, bench in rows:
+        key = (name, cat, cur, producer, contract, talar)
         res = cache.get(key)
         if res is None:
-            res = cache[key] = map_ime_row(rules, name, cat, cur)
+            res = cache[key] = map_ime_row(rules, name, cat, cur, producer, contract, talar)
         new_pid, new_bench = res
         if new_pid is None:
             stats["unmapped"] += 1

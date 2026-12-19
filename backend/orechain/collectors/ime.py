@@ -257,7 +257,8 @@ def upsert_trades(session: Session, raw_rows: list[dict], rules: list[Rule],
             continue
         if vals["currency"] not in (None, RIAL) or vals["unit"] not in KG_PER_UNIT:
             stats["nonrial_or_unit"] += 1
-        pid, bench = map_ime_row(rules, vals["goods_name"], vals["category"], vals["currency"])
+        pid, bench = map_ime_row(rules, vals["goods_name"], vals["category"], vals["currency"],
+                                 vals["producer"], vals["contract_type"], vals["talar"])
         vals["product_id"], vals["is_benchmark"] = pid, bench
         records.append((key, vals, raw))
 

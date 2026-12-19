@@ -67,13 +67,22 @@ def test_seed_rules_map_fixture(seeded_session):
     got = {t.report_pk: (t.product_id, t.is_benchmark) for t in s.scalars(select(ImeTrade))}
     code = {p.id: p.code for p in s.scalars(select(Product))}
     by_pk = {pk: (code.get(pid), b) for pk, (pid, b) in got.items()}
-    assert by_pk[693351] == ("billet", True)       # bloom 150x150 5SP
-    assert by_pk[694056] == ("rebar", True)        # rebar 14-20 A3
-    assert by_pk[694068][0] == "hrc"
+    assert by_pk[693351] == ("billet", True)       # bloom 150x150 5SP, cash
+    assert by_pk[693357] == ("billet", False)      # the same bloom sold forward
+    assert by_pk[694056] == ("rebar", True)        # rebar 14-20 A3, forward
+    assert by_pk[694052] == ("rebar", False)       # medium rebar without grade
+    assert by_pk[694068] == ("hrc", True)          # plain «ورق گرم», Kavian, cash
     assert by_pk[692986] == ("concentrate", True)
     assert by_pk[692974] == ("pellet", True)
     assert by_pk[693109] == ("dri", True)
     assert all(c is not None for c, _ in by_pk.values())
+    # the collector maps with the same fields (producer, contract type, hall)
+    s.query(ImeTrade).delete()
+    from orechain.mapping.rules import load_rules
+    ime.upsert_trades(s, rows, rules=load_rules(s, "ime"))
+    again = {t.report_pk: (code.get(t.product_id), t.is_benchmark)
+             for t in s.scalars(select(ImeTrade))}
+    assert again == by_pk
 
 
 def test_run_codal_missing_is_reported(monkeypatch, capsys):
