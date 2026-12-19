@@ -18,6 +18,7 @@ import pandas as pd
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from orechain.core import clock
 from orechain.core.jalali import add_months, format_ym, jdate_str, parse_ym
 from orechain.models import (ChainLink, Company, EnergyTariff, FxRate, OfficialRatio, Product)
 
@@ -169,7 +170,8 @@ def grid_for(months: Iterable[str], frm: str | None, to: str | None) -> list[str
 
 
 def today_g() -> date:
-    return date.today()
+    """Today in Tehran, by the app clock (``ORECHAIN_NOW`` applies)."""
+    return clock.tehran_date()
 
 
 def current_ym(today: date | None = None) -> str:

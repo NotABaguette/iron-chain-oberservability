@@ -24,6 +24,7 @@ import pandas as pd
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from orechain.core import clock
 from orechain.core.jalali import jdate_str
 from orechain.core.textnorm import normalize_fa
 from orechain.metrics.common import (cached, daily_fx, div, fx_monthly, grid_for, num,
@@ -87,7 +88,7 @@ def ime_daily(session: Session) -> pd.DataFrame:
 
 def ime_last_week(session: Session, today: date | None = None) -> dict[str, tuple[float, str]]:
     """product → (weighted price over the 7 days ending today, last trade day in that window)."""
-    today = today or date.today()
+    today = today or clock.tehran_date()
     df = ime_trades(session)
     if df.empty:
         return {}

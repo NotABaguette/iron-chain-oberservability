@@ -15,6 +15,7 @@ from datetime import date, timedelta
 
 from sqlalchemy.orm import Session
 
+from orechain.core import clock
 from orechain.core.jalali import to_gregorian
 from orechain.metrics.common import (band_in_force, cached, daily_fx, div, fx_frame, fx_monthly,
                                      last_ended_ym, links, prev_ym, num, official_ratios, products)
@@ -34,7 +35,7 @@ def _latest(values: dict[str, float], upto: str, since: str = "") -> tuple[str |
 @cached
 def overview(session: Session, source: str, ref: str, method: str, unit: str,
              today: date | None = None) -> dict:
-    today = today or date.today()
+    today = today or clock.tehran_date()
     upto = last_ended_ym(today)
     prices = monthly_prices(session, source)
     vols = monthly_volumes(session, source)

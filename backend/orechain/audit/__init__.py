@@ -27,7 +27,7 @@ import sys
 import traceback
 from collections import Counter
 from collections.abc import Callable
-from datetime import UTC, date, datetime
+from datetime import date, datetime
 from pathlib import Path
 
 from sqlalchemy.orm import Session
@@ -36,6 +36,7 @@ from orechain.audit import codal as a_codal
 from orechain.audit import fx as a_fx
 from orechain.audit import ime as a_ime
 from orechain.audit.base import SOURCES, iso_z, result
+from orechain.core import clock
 
 KEEP_DATED = 30
 DEFAULT_REFETCH = 5
@@ -90,8 +91,7 @@ def write_report(report: dict, data_dir: Path | None = None, day: date | None = 
 
 
 def _tehran_today(now: datetime | None = None) -> date:
-    from orechain.scheduler import TEHRAN
-    return (now or datetime.now(UTC)).astimezone(TEHRAN).date()
+    return clock.tehran_date(now or clock.now())
 
 
 def _checks(source: str, session: Session, refetch: int, today: date, transport
@@ -119,7 +119,7 @@ def run_audit(session: Session, sources: tuple[str, ...] = SOURCES, refetch: int
     ``previous`` (an earlier report) supplies the checks of the sources not audited now.
     ``transport`` is an ``httpx`` transport for tests.
     """
-    now = now or datetime.now(UTC)
+    now = now or clock.now()  # the app clock, so ORECHAIN_NOW applies
     today = _tehran_today(now)
     run_at = iso_z(now)
     checks: list[dict] = []

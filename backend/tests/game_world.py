@@ -9,6 +9,9 @@
   history), so billet_to_rebar's margin jumps and ore_to_concentrate's falls.
 - Daily IME trades for billet, rebar, hrc, concentrate from 2026-11-22 (1405/09/01) to
   2026-12-06 (1405/09/15), no Fridays, each week about 1.5% dearer.
+- Before that, one trade every Monday from 2026-09-28 to 2026-11-16 for billet, rebar and
+  concentrate (at that month's price, so monthly averages do not move): their weekly series
+  are dense, while hrc has trades in only 3 of the 8 weeks before ``TODAY``'s week (thin).
 - Free dollar and NIMA: one close a month (the 15th) before 1405/08, then free every day
   from 2026-10-28 to 2026-12-06 and NIMA every third day.
 - Khuzestan Steel's Codal rows for the same 36 months: billet domestic at about 95% of the
@@ -51,6 +54,8 @@ LAST_RATIO = {"rebar": 1.30, "concentrate": 0.13}
 DAILY = {"billet": 880_000_000, "rebar": 1_140_000_000, "hrc": 1_300_000_000,
          "concentrate": 120_000_000}
 DAILY_FROM, DAILY_TO = date(2026, 11, 22), date(2026, 12, 6)
+WEEKLY = ("billet", "rebar", "concentrate")
+WEEKLY_FROM, WEEKLY_TO = date(2026, 9, 28), date(2026, 11, 16)  # Mondays
 
 
 def billet(i: int) -> float:
@@ -100,6 +105,12 @@ def build(s) -> None:
             usd = 2_850_000 / 1.02 ** (len(MONTHS) - 1 - i) * (1 + 0.01 * math.sin(i))
             add_fx(s, f"{m}/15", usd)
             add_fx(s, f"{m}/15", usd / (1.45 + 0.05 * math.sin(i * 0.6)), "nima")
+    d = WEEKLY_FROM
+    while d <= WEEKLY_TO:
+        i = MONTHS.index(format_jdate(d)[:7])
+        for p in WEEKLY:
+            add_daily(s, p, d, billet(i) * (1 if p == "billet" else ratio(p, i)), 5_000)
+        d += timedelta(days=7)
     d = DAILY_FROM
     while d <= DAILY_TO:
         if d.weekday() != 4:  # no IME trades on Fridays

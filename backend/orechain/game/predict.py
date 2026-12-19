@@ -9,8 +9,14 @@ what the values turned out to be.
   week's; ``closes_at`` = this Friday 23:59:59 Tehran. Flat band ±1%.
 - ``usd_free`` (day): the TGJU close of the free dollar. ``period`` = tomorrow,
   ``base_period`` = the day itself; ``closes_at`` = its 23:59:59 Tehran. Flat band ±0.3%.
+- A week target is offered only when the product had benchmark trades in at least 6 of the
+  8 complete weeks before this one (``rules.WEEKLY_TARGET_*``); a thin series would mostly
+  void calls. Outcomes still list every target, so earlier calls can be resolved.
 - ``base_value``: the base period's value so far (this week's average to the day; the day's
-  close, or the last close within 4 days before it); provisional while the period runs.
+  close, or the last close within 4 days before it); provisional while the period runs, and
+  ``None`` until the week's first benchmark trade (IME holds a product's main session on one
+  or two days a week). ``spark`` ends with the base period, so its point before the last is
+  the previous period's value.
 - Outcomes: per period with data, the value, ``n`` (trades in the week, 1 for a day) and
   ``final`` (the period has ended, Tehran time). A period without data is absent.
 """
@@ -64,6 +70,20 @@ def spark(mk: dict, target: str, day: str) -> dict:
     return {"x": x, "data": data, "unit": "rial_per_ton"}
 
 
+def weeks_with_trades(mk: dict, product: str, day: str) -> int:
+    """Complete weeks with benchmark trades among the ``WEEKLY_TARGET_LOOKBACK`` before
+    ``day``'s week."""
+    sat = to_gregorian(clock.week_of(day))
+    starts = [sat - timedelta(days=7 * k) for k in range(1, rules.WEEKLY_TARGET_LOOKBACK + 1)]
+    return sum(1 for s in starts if market.window_avg(mk, product, s, s + timedelta(days=6)))
+
+
+def offered(mk: dict, target: str, day: str) -> bool:
+    t = rules.TARGETS[target]
+    return t["horizon"] != "week" or \
+        weeks_with_trades(mk, t["product"], day) >= rules.WEEKLY_TARGET_MIN_WEEKS
+
+
 def _round(v: float | None) -> float | None:
     return None if v is None else round(v)
 
@@ -71,6 +91,8 @@ def _round(v: float | None) -> float | None:
 def targets(mk: dict, day: str) -> list[dict]:
     out = []
     for code, t in rules.TARGETS.items():
+        if not offered(mk, code, day):
+            continue
         period, base_period, closes = periods(code, day)
         out.append({"target": code, "name_fa": t["name_fa"], "horizon": t["horizon"],
                     "unit": unit_of(code), "unlock_level": t["unlock_level"],

@@ -4,14 +4,15 @@ from __future__ import annotations
 from collections import Counter
 from datetime import UTC, date, datetime, timedelta
 
-from game_world import NOW, WEEK, at_tehran, client, frozen, game_db, player  # noqa: F401
+from game_world import (NOW, WEEK, add_daily, at_tehran, client, frozen, game_db,  # noqa: F401
+                        player)
 from sqlalchemy import delete, func, select
 from test_api_auth import app_db, login  # noqa: F401  (fixture)
 
 from orechain.core import clock
 from orechain.core.jalali import format_jdate, to_gregorian
 from orechain.game import content as game
-from orechain.game import rules, templates
+from orechain.game import market, predict, rules, templates
 from orechain.metrics import invalidate_cache
 from orechain.metrics.common import month_grid, prev_ym
 from orechain.models import Base, CollectorRun, FxRate, ImeTrade, Product
@@ -84,7 +85,9 @@ def test_content_shape(game_db):  # noqa: F811
     assert {s for s, _ in per} == set(rules.AREAS) and {d for _, d in per} == {1, 2, 3}
     # spread over the templates: every template the world supports is in the pool
     assert {q["template"] for q in b["pool"]} == {t[0] for t in templates.TEMPLATES}
-    assert [t["target"] for t in b["targets"]] == list(rules.TARGETS)
+    # hrc_ime is thin in the world (trades in 3 of the last 8 weeks): not offered
+    assert [t["target"] for t in b["targets"]] == ["billet_ime", "rebar_ime", "usd_free",
+                                                    "concentrate_ime"]
     for t in b["targets"]:
         assert set(t) == TARGET
     billet = b["targets"][0]
@@ -150,6 +153,41 @@ def test_placement_and_boss_stay_the_same_all_week(game_db, frozen):  # noqa: F8
     assert all(p == seen[0][0] and bo == seen[0][1] for p, bo, _ in seen)
     assert len(seen[0][0]) == 5 and len(seen[0][1]) == 5
     assert len({ime for _, _, ime in seen}) > 1  # while the data moved on during the week
+
+
+def test_thin_week_targets_are_not_offered(game_db):  # noqa: F811
+    s = game_db
+    c = player()
+    mk = market.snapshot(s, date(2026, 12, 7))
+    assert predict.weeks_with_trades(mk, "billet", "1405/09/16") == 8
+    assert predict.weeks_with_trades(mk, "hrc", "1405/09/16") == 3
+    names = [t["target"] for t in get(c, "/api/game/content")["targets"]]
+    assert "hrc_ime" not in names and "billet_ime" in names
+    # outcomes still cover it, so calls made while it was offered can be resolved
+    assert any(t["target"] == "hrc_ime" and t["values"]
+               for t in get(c, "/api/game/outcomes")["targets"])
+    # two more weeks with trades: 5 of 8, still thin; a third: 6 of 8, offered
+    for monday in (date(2026, 10, 12), date(2026, 10, 19)):
+        add_daily(s, "hrc", monday, qty=1000)
+    s.commit()
+    invalidate_cache()
+    assert "hrc_ime" not in [t["target"] for t in get(c, "/api/game/content")["targets"]]
+    add_daily(s, "hrc", date(2026, 10, 26), qty=1000)
+    s.commit()
+    invalidate_cache()
+    hrc = next(t for t in get(c, "/api/game/content")["targets"] if t["target"] == "hrc_ime")
+    assert hrc["unlock_level"] == 3 and hrc["period"] == "1405/09/21"
+    assert rules.WEEKLY_TARGET_MIN_WEEKS == 6 and rules.WEEKLY_TARGET_LOOKBACK == 8
+
+
+def test_base_value_is_null_until_the_weeks_first_trade(game_db, frozen):  # noqa: F811
+    c = player()
+    frozen(at_tehran("1405/09/21", 10))  # Saturday 2026-12-12: no trades after 2026-12-06
+    t = next(x for x in get(c, "/api/game/content")["targets"] if x["target"] == "billet_ime")
+    assert t["base_period"] == "1405/09/21" and t["base_value"] is None
+    # the spark ends with the base week; the point before it is last week's average
+    assert t["spark"]["x"][-2:] == ["1405/09/14", "1405/09/21"]
+    assert t["spark"]["data"][-1] is None and t["spark"]["data"][-2] > 0
 
 
 # --- the stored answer matches the data (recomputed via /api/provenance) -------------

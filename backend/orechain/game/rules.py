@@ -33,6 +33,12 @@ TARGETS = {
                         "product": "concentrate", "unlock_level": 3},
 }
 
+# a week target is offered only when its weekly series is dense enough to call: IME benchmark
+# trades in at least WEEKLY_TARGET_MIN_WEEKS of the WEEKLY_TARGET_LOOKBACK complete weeks before
+# the current one (a thin series, e.g. a single-producer HRC, would mostly void calls)
+WEEKLY_TARGET_LOOKBACK = 8
+WEEKLY_TARGET_MIN_WEEKS = 6
+
 # --- notifications -----------------------------------------------------------------
 TOP_OPPORTUNITY_SCORE = 80
 TOP_OPPORTUNITY_DAYS = 3       # an item that first reached the score in the last 3 days
