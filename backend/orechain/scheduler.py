@@ -12,6 +12,8 @@ time, by calling the existing collector functions in-process:
     map    re-apply mapping rules                    orechain.mapping.apply:run
     audit  data audit (read-only; re-fetches a few   orechain.audit:run
            recent IME windows and 30 TGJU days)
+    global free global sources: FRED and ECB every   orechain.globaldata.collectors:
+           day, the World Bank Pink Sheet monthly      run_scheduled
 
 Times are Tehran local time (Asia/Tehran; Iran has had no DST since 2022). A job is
 due when its most recent slot has passed and the job has not been attempted since
@@ -47,6 +49,10 @@ Configuration (environment or ``.env``; times ``HH:MM`` comma separated):
     ORECHAIN_SCHED_MAP_TIMES=22:00
     ORECHAIN_SCHED_AUDIT_TIMES=23:00
     ORECHAIN_SCHED_AUDIT_REFETCH=5                IME windows to re-fetch (0 = no network)
+    ORECHAIN_SCHED_GLOBAL_TIMES=21:00
+    ORECHAIN_SCHED_GLOBAL_SOURCES=worldbank,fred,ecb
+    ORECHAIN_SCHED_GLOBAL_WB_FROM_DAY=3           World Bank: from this day of the month
+                                                  until a run of the month got a new file
 """
 from __future__ import annotations
 
@@ -89,7 +95,8 @@ def _tehran(key: str = "Asia/Tehran") -> tzinfo:
 
 
 TEHRAN = _tehran()
-JOB_ORDER = ("fx", "ime", "codal", "map", "audit")
+JOB_ORDER = ("fx", "ime", "codal", "map", "audit", "global")
+GLOBAL_SOURCES = ("worldbank", "fred", "ecb")
 _DAY_NAMES = {"mon": 0, "tue": 1, "wed": 2, "thu": 3, "fri": 4, "sat": 5, "sun": 6}
 LOOKBACK_DAYS_FOR_SLOTS = 8
 
@@ -114,6 +121,8 @@ class SchedulerConfig:
     ime_cats: tuple[str, ...] | None = None
     audit_refetch: int = 5
     data_dir: Path = field(default_factory=lambda: get_settings().data_dir)
+    global_sources: tuple[str, ...] = GLOBAL_SOURCES
+    global_wb_from_day: int = 3
 
     @property
     def state_path(self) -> Path:
@@ -169,12 +178,20 @@ def load_config(env: dict[str, str] | None = None, data_dir: Path | None = None,
                      collectors=("codal_search", "codal_parse")),
         "map": Job("map", parse_times(get("MAP_TIMES", "22:00")), after=("ime", "codal")),
         "audit": Job("audit", parse_times(get("AUDIT_TIMES", "23:00"))),
+        "global": Job("global", parse_times(get("GLOBAL_TIMES", "21:00")),
+                      collectors=("global_worldbank", "global_fred", "global_ecb")),
     }
     enabled = tuple(j.strip() for j in get("JOBS", ",".join(JOB_ORDER)).split(",") if j.strip())
     unknown = [j for j in enabled if j not in jobs]
     if unknown:
         raise ValueError(f"ORECHAIN_SCHED_JOBS: unknown job(s) {unknown}; known: {list(jobs)}")
     cats = get("IME_CATS", "")
+    gsrc = tuple(x.strip() for x in get("GLOBAL_SOURCES", ",".join(GLOBAL_SOURCES)).split(",")
+                 if x.strip())
+    bad_src = [x for x in gsrc if x not in GLOBAL_SOURCES]
+    if bad_src:
+        raise ValueError(f"ORECHAIN_SCHED_GLOBAL_SOURCES: unknown source(s) {bad_src}; known: "
+                         f"{list(GLOBAL_SOURCES)}")
     return SchedulerConfig(
         jobs=jobs,
         enabled=tuple(j for j in JOB_ORDER if j in enabled),
@@ -183,6 +200,8 @@ def load_config(env: dict[str, str] | None = None, data_dir: Path | None = None,
         ime_cats=tuple(c.strip() for c in cats.split(",") if c.strip()) or None,
         audit_refetch=max(0, int(get("AUDIT_REFETCH", "5"))),
         data_dir=data_dir or get_settings().data_dir,
+        global_sources=gsrc,
+        global_wb_from_day=min(28, max(1, int(get("GLOBAL_WB_FROM_DAY", "3")))),
     )
 
 
@@ -338,8 +357,14 @@ def _job_audit(cfg: SchedulerConfig, now: datetime) -> int | None:
     return audit.run(argparse.Namespace(source=None, refetch=cfg.audit_refetch))
 
 
+def _job_global(cfg: SchedulerConfig, now: datetime) -> int | None:
+    from orechain.globaldata import collectors
+    today = _aware(now).astimezone(TEHRAN).date()
+    return collectors.run_scheduled(cfg.global_sources, cfg.global_wb_from_day, today)
+
+
 RUNNERS: dict[str, Runner] = {"fx": _job_fx, "ime": _job_ime, "codal": _job_codal,
-                              "map": _job_map, "audit": _job_audit}
+                              "map": _job_map, "audit": _job_audit, "global": _job_global}
 
 
 class StopRequested(BaseException):

@@ -8,6 +8,10 @@
 - **bazaar / global**: monthly (or daily) mean of ``price_obs`` after converting
   ``inc_vat`` to ex-VAT (``common.VAT_TABLE``) and USD observations to rial with that
   day's free-market rate (for ``unit=usd``: USD kept, rial ÷ that day's rate).
+- **global** for a product with a chain series (``seeds/global_series.yaml``) whose primary
+  instrument has values: those values instead (``globaldata.chain``), converted with the
+  free dollar of the same day (monthly instruments: of the month); a Jalali month with a
+  spec break uses only the values from the break on.
 
 USD for ime/codal: monthly rial ÷ monthly mean free close; daily rial ÷ that day's
 close (carried forward over non-trading days).
@@ -218,13 +222,20 @@ def obs_frame(session: Session, source: str) -> pd.DataFrame:
         else:
             rial, usd = p, (p / rate if rate else None)
         jd = jcache.get(g) or jcache.setdefault(g, jdate_str(g))
-        recs.append((id2code[pid], g, jd, ym(y, m), rial, usd))
-    return pd.DataFrame(recs, columns=["product", "gdate", "jdate", "ym", "rial", "usd"])
+        recs.append((id2code[pid], g, jd, ym(y, m), rial, usd, True))
+    if source == "global":
+        from orechain.globaldata.chain import chain_rows
+        series_recs, covered = chain_rows(session)
+        recs = [r for r in recs if r[0] not in covered] + series_recs
+    return pd.DataFrame(recs, columns=["product", "gdate", "jdate", "ym", "rial", "usd",
+                                       "in_month"])
 
 
 def obs_agg(session: Session, source: str, unit: str, grain: str) -> pd.DataFrame:
     df = obs_frame(session, source)
     keys = ["product", "ym"] if grain == "month" else ["product", "jdate", "gdate"]
+    if grain == "month" and not df.empty:
+        df = df[df["in_month"].astype(bool)]
     if df.empty:
         return pd.DataFrame(columns=[*keys, "price"])
     g = df.groupby(keys, as_index=False)[unit].mean()

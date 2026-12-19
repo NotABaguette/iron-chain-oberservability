@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from orechain.api.deps import bad, current_user, get_db, v_day, v_enum, v_product, v_ym
+from orechain.globaldata import read as g_read
 from orechain.metrics import common
 from orechain.metrics import prices as m_prices
 from orechain.metrics import provenance as prov
@@ -39,9 +40,24 @@ def provenance_query(db: Session, kind: str | None = None, product: str | None =
                      fx: str | None = None, ticker: str | None = None, market: str | None = None,
                      ref: str | None = None, b: str | None = None, source_b: str | None = None,
                      link: str | None = None, method: str | None = None,
-                     metric: str | None = None) -> dict:
+                     metric: str | None = None, series: str | None = None,
+                     instrument: str | int | None = None) -> dict:
     """Validate a ProvRef (422 with a Persian detail) and build its provenance (404 if none)."""
     k = v_enum(kind, prov.KINDS, "نوع (kind)")
+    if k == "global":
+        if not series or not str(series).strip():
+            raise bad("کد سری جهانی (series) لازم است.")
+        inst = None
+        if instrument is not None and str(instrument).strip() != "":
+            try:
+                inst = int(instrument)
+            except (TypeError, ValueError):
+                raise bad(f"شناسهٔ ابزار (instrument) نامعتبر است: «{instrument}».") from None
+        d = v_day(day, "روز") if day is not None and str(day).strip() != "" else None
+        try:
+            return g_read.provenance_global(db, str(series).strip(), inst, d)
+        except g_read.NotFound as exc:
+            raise HTTPException(404, str(exc)) from None
     try:
         if k == "price":
             src = v_enum(source, SOURCES, "منبع", "ime")
@@ -92,7 +108,9 @@ def get_provenance(kind: str | None = None, product: str | None = None,
                    fx: str | None = None, ticker: str | None = None, market: str | None = None,
                    ref: str | None = None, b: str | None = None, source_b: str | None = None,
                    link: str | None = None, method: str | None = None,
-                   metric: str | None = None, db: Session = Depends(get_db)) -> dict:
+                   metric: str | None = None, series: str | None = None,
+                   instrument: str | None = None, db: Session = Depends(get_db)) -> dict:
     return provenance_query(db, kind=kind, product=product, source=source, ym=ym, day=day,
                             fx=fx, ticker=ticker, market=market, ref=ref, b=b,
-                            source_b=source_b, link=link, method=method, metric=metric)
+                            source_b=source_b, link=link, method=method, metric=metric,
+                            series=series, instrument=instrument)

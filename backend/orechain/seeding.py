@@ -5,8 +5,9 @@ code / ticker / natural key) and never changes existing ones, so edits made in
 the app survive. With ``force=True`` existing rows are overwritten from YAML.
 
 Files: products.yaml, companies.yaml, chain_links.yaml, energy_tariffs.yaml,
-official_ratios.yaml and every mapping_*.yaml (shape documented in
-seeds/mapping_example.yaml). A top-level ``defaults`` mapping is merged into
+official_ratios.yaml, every mapping_*.yaml (shape documented in
+seeds/mapping_example.yaml) and global_series.yaml (the global market series catalog;
+shape documented in the file). A top-level ``defaults`` mapping is merged into
 every item of a file (item values win).
 """
 from __future__ import annotations
@@ -14,6 +15,7 @@ from __future__ import annotations
 import re
 from collections import Counter
 from collections.abc import Iterator
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -24,7 +26,7 @@ from sqlalchemy.orm import Session
 from orechain.core.jalali import parse_ym
 from orechain.mapping.rules import compose_pattern, validate_pattern
 from orechain.models import (ChainLink, ChainLinkInput, Company, EnergyTariff, MappingRule,
-                             OfficialRatio, Product)
+                             MktInstrument, MktSeries, MktSpecVersion, OfficialRatio, Product)
 
 
 class SeedError(ValueError):
@@ -40,6 +42,28 @@ def _read(path: Path, key: str) -> list[dict[str, Any]]:
     if not isinstance(items, list):
         raise SeedError(f"{path.name}: '{key}' must be a list")
     return [{**defaults, **item} for item in items]
+
+
+def _date(value) -> date | None:
+    if value is None or isinstance(value, date):
+        return value
+    return date.fromisoformat(str(value))
+
+
+def _joined(value, sep: str = ",") -> str | None:
+    if value is None:
+        return None
+    if isinstance(value, (list, tuple)):
+        return sep.join(str(v) for v in value) or None
+    return str(value)
+
+
+def _display_bate(bates: list[str]) -> str:
+    """The bate shown for a multi-bate entry: Platts close, Fastmarkets mid, else the first."""
+    for b in ("c", "mid", "value", "settle"):
+        if b in bates:
+            return b
+    return bates[0]
 
 
 def _set(obj, values: dict[str, Any]) -> None:
@@ -195,6 +219,91 @@ class _Loader:
             self._upsert("mapping_rule", existing, MappingRule, values)
         self.s.flush()
 
+    def global_series(self) -> None:
+        path = self.dir / "global_series.yaml"
+        if not path.is_file():
+            return
+        doc = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+        providers = doc.get("providers") or {}
+        chain_products: dict[int, str] = {}
+        seen: set[tuple] = set()
+        for order, it in enumerate(doc.get("series") or []):
+            code = it["code"]
+            pid = self.product_id(it["product"]) if it.get("product") else None
+            chain = bool(it.get("chain", False))
+            if chain:
+                if pid is None:
+                    raise SeedError(f"{path.name}: chain series {code!r} needs a product")
+                if pid in chain_products:
+                    raise SeedError(f"{path.name}: two chain series for one product: "
+                                    f"{chain_products[pid]!r}, {code!r}")
+                chain_products[pid] = code
+            values = {"code": code, "name_fa": it["name_fa"], "name_en": it["name_en"],
+                      "product_id": pid, "chain": chain, "rank": int(it.get("rank", 0)),
+                      "p1": bool(it.get("p1", False)), "sort_order": order,
+                      "note": it.get("note")}
+            existing = self.s.scalar(select(MktSeries).where(MktSeries.code == code))
+            series, _ = self._upsert("mkt_series", existing, MktSeries, values)
+            self.s.flush()
+            rows = []
+            for n, raw in enumerate(it.get("instruments") or []):
+                prov = raw.get("provider")
+                if not prov:
+                    raise SeedError(f"{path.name}: instrument without provider in {code!r}")
+                entry = {**(providers.get(prov) or {}), **raw}
+                bates = ([entry["bate"]] if entry.get("bate")
+                         else list(entry.get("bates") or ["value"]))
+                shown = _display_bate(bates)
+                for b in bates:
+                    rows.append((n, entry, b, bool(entry.get("primary")) and b == shown))
+            primaries = [r for r in rows if r[3]]
+            if len(primaries) != 1:
+                raise SeedError(f"{path.name}: series {code!r} needs exactly one primary "
+                                f"instrument, found {len(primaries)}")
+            if chain and primaries[0][1]["currency"] not in ("USD", "IRR"):
+                raise SeedError(f"{path.name}: chain series {code!r}: primary must be USD or IRR")
+            for k, (n, entry, bate, primary) in enumerate(rows):
+                calc = entry.get("calc_type") or "assessment"
+                key = (entry["provider"], str(entry["symbol"]), bate, calc)
+                if key in seen:
+                    raise SeedError(f"{path.name}: duplicate instrument {key}")
+                seen.add(key)
+                values = {
+                    "series_id": series.id, "provider": key[0], "symbol": key[1], "bate": bate,
+                    "calc_type": calc, "currency": entry["currency"], "uom": entry.get("uom"),
+                    "unit_text": entry.get("unit_text"), "basis": entry.get("basis"),
+                    "frequency": entry.get("frequency"),
+                    "publish_weekday": entry.get("publish_weekday"),
+                    "description": entry.get("description"),
+                    "attribution": entry.get("attribution"), "is_primary": primary,
+                    "status": entry.get("status") or "active",
+                    "launched": _date(entry.get("launched")),
+                    "discontinued": _date(entry.get("discontinued")),
+                    "replaces": entry.get("replaces"), "aliases": _joined(entry.get("aliases"), "|"),
+                    "allow_negative": bool(entry.get("allow_negative", False)),
+                    "code_public": bool(entry.get("code_public", True)),
+                    "verify": bool(entry.get("verify", False)),
+                    "verify_note": entry.get("verify_note") or None,
+                    "source_refs": _joined(entry.get("source_refs")), "sort_order": k,
+                }
+                existing = self.s.scalar(select(MktInstrument).where(
+                    MktInstrument.provider == key[0], MktInstrument.symbol == key[1],
+                    MktInstrument.bate == bate, MktInstrument.calc_type == calc))
+                inst, _ = self._upsert("mkt_instrument", existing, MktInstrument, values)
+                self.s.flush()
+                for sp in entry.get("specs") or []:
+                    eff = _date(sp.get("effective_from"))
+                    svalues = {"instrument_id": inst.id, "effective_from": eff,
+                               "text": sp["text"], "fe_pct": sp.get("fe_pct"),
+                               "moisture_pct": sp.get("moisture_pct"),
+                               "notice_url": sp.get("notice_url"), "note": sp.get("note")}
+                    cond = (MktSpecVersion.effective_from.is_(None) if eff is None
+                            else MktSpecVersion.effective_from == eff)
+                    existing = self.s.scalar(select(MktSpecVersion).where(
+                        MktSpecVersion.instrument_id == inst.id, cond))
+                    self._upsert("mkt_spec_version", existing, MktSpecVersion, svalues)
+            self.s.flush()
+
 
 def load_seeds(session: Session, seeds_dir: Path | None = None, force: bool = False
                ) -> dict[str, dict[str, int]]:
@@ -212,4 +321,5 @@ def load_seeds(session: Session, seeds_dir: Path | None = None, force: bool = Fa
     loader.tariffs()
     loader.ratios()
     loader.mappings()
+    loader.global_series()
     return {table: dict(c) for table, c in loader.stats.items()}

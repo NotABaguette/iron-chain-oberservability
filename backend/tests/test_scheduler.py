@@ -53,7 +53,7 @@ class Stubs:
 
 def test_config_defaults_and_env(tmp_path):
     c = sch.load_config(env={}, data_dir=tmp_path, env_file=None)
-    assert c.enabled == ("fx", "ime", "codal", "map", "audit")
+    assert c.enabled == ("fx", "ime", "codal", "map", "audit", "global")
     assert [t.strftime("%H:%M") for t in c.jobs["fx"].times] == ["09:30", "13:30", "17:30"]
     assert [t.strftime("%H:%M") for t in c.jobs["audit"].times] == ["23:00"]
     assert c.jobs["audit"].days is None and c.audit_refetch == 5
@@ -116,8 +116,9 @@ def test_tick_runs_due_jobs_in_order_and_saves_state(cfg):
     stubs = Stubs()
     state: dict = {}
     res = sch.tick(cfg, state, T(*WED, 22, 30), runners=stubs.runners())
-    assert stubs.calls == ["fx", "ime", "codal", "map", "audit"]
-    assert res == {"fx": True, "ime": True, "codal": True, "map": True, "audit": True}
+    assert stubs.calls == ["fx", "ime", "codal", "map", "audit", "global"]
+    assert res == {"fx": True, "ime": True, "codal": True, "map": True, "audit": True,
+                   "global": True}
     saved = json.loads(cfg.state_path.read_text(encoding="utf-8"))
     assert saved["ime"]["last_status"] == "ok" and "last_success" in saved["ime"]
     # same moment again (e.g. the next tick a minute later): nothing is due
@@ -135,17 +136,18 @@ def test_catch_up_after_downtime_runs_each_job_once(cfg):
     state = sch.load_state(cfg.state_path)
     now = T(*(2026, 12, 1), 12, 0)
     sch.tick(cfg, state, now, runners=stubs.runners())
-    assert stubs.calls == ["fx", "ime", "codal", "map", "audit"]  # each once, not per missed slot
+    # each once, not per missed slot
+    assert stubs.calls == ["fx", "ime", "codal", "map", "audit", "global"]
     for minute in range(1, 30):
         sch.tick(cfg, state, now + timedelta(minutes=minute), runners=stubs.runners())
-    assert stubs.calls == ["fx", "ime", "codal", "map", "audit"]
+    assert stubs.calls == ["fx", "ime", "codal", "map", "audit", "global"]
     # a restart right after does not re-run anything
     state = sch.load_state(cfg.state_path)
     sch.tick(cfg, state, now + timedelta(minutes=31), runners=stubs.runners())
-    assert len(stubs.calls) == 5
+    assert len(stubs.calls) == 6
     # next fx slot (13:30) runs fx only
     sch.tick(cfg, state, T(*(2026, 12, 1), 13, 31), runners=stubs.runners())
-    assert stubs.calls[5:] == ["fx"]
+    assert stubs.calls[6:] == ["fx"]
 
 
 def test_failure_is_isolated_and_retried_at_next_slot(cfg, caplog):
@@ -153,8 +155,9 @@ def test_failure_is_isolated_and_retried_at_next_slot(cfg, caplog):
     state: dict = {}
     with caplog.at_level(logging.INFO):
         res = sch.tick(cfg, state, T(*WED, 20, 0), runners=stubs.runners())
-    assert res == {"fx": False, "ime": False, "codal": False, "map": True, "audit": True}
-    assert stubs.calls == ["fx", "ime", "codal", "map", "audit"]
+    assert res == {"fx": False, "ime": False, "codal": False, "map": True, "audit": True,
+                   "global": True}
+    assert stubs.calls == ["fx", "ime", "codal", "map", "audit", "global"]
     assert state["fx"]["last_status"] == "failed"
     assert "RuntimeError: TGJU down" in state["fx"]["last_error"]
     assert state["ime"]["last_error"] == "returned 1"
@@ -169,7 +172,7 @@ def test_failure_is_isolated_and_retried_at_next_slot(cfg, caplog):
     # at 22:00 codal's 20:30 slot has passed (retry, fails again); map's own slot runs
     # although the collections failed
     sch.tick(cfg, state, T(*WED, 22, 0), runners=stubs.runners())
-    assert stubs.calls == ["codal", "map"]
+    assert stubs.calls == ["codal", "map", "global"]  # global's 21:00 slot has passed too
     # retried at the next slot, and success clears the error
     stubs.behaviour = {}
     stubs.calls.clear()
@@ -306,7 +309,7 @@ def test_run_once_single_job(tmp_settings, monkeypatch, no_scheduler_handlers):
     # --once: all enabled jobs; a failure gives exit code 1 but the rest still run
     stubs.calls.clear()
     assert sch.run(argparse.Namespace(once=True, job=None, status=False)) == 1
-    assert stubs.calls == ["fx", "ime", "codal", "map", "audit"]
+    assert stubs.calls == ["fx", "ime", "codal", "map", "audit", "global"]
     # refused while another live scheduler holds the lock
     (data / "scheduler.lock").write_text(json.dumps({"pid": 424242}), encoding="utf-8")
     monkeypatch.setattr(sch, "pid_alive", lambda pid: True)

@@ -169,6 +169,7 @@ A `ProvRef` points at the evidence behind one number. Its fields are the query p
 | `codal` | `ticker`, `ym`, optional `product` |
 | `ratio` | `product`, `ref` (a reference billet code) or `b` (another product), `source`, `ym` |
 | `margin` | `link`, `method` (`norm`/`actual`), `source`, `ym` |
+| `global` | `series`, optional `instrument`, `day` (see "Global market series") |
 
 ### `GET /api/provenance?kind=…&…`
 
@@ -193,6 +194,8 @@ A `ProvRef` points at the evidence behind one number. Its fields are the query p
 - `codal_letter`: `{"tracing_no", "title", "publish_dt", "url", "is_amendment", "rows": [{"raw_name", "product", "market", "sales_qty", "amount", "rate", "check_note"}]}` — the letter is also in `links`.
 - `fx_days`: `rows: [{"date": "1405/09/12", "value": 1005000}]` (the days behind a monthly mean, or the one day), TGJU page in `links`.
 - `manual`: `rows: [{"date", "value", "currency", "basis", "location", "note"}]` (manual bazaar/global prices).
+- `global_series`: a global price taken from a chain series: `{"series", "instrument", "symbol", "provider", "bate", "unit", "attribution", "derived": true, "count", "rows": [{"date", "value", "currency", "fx_rate", "fx_basis": "day|month", "rial", "used", "corrected", "file_name", "import_id", "row_ref"}]}`.
+- `import_file`: one published global value (`kind=global`), see "Global market series".
 - `computed`: for `ratio` and `margin`; `rows` is empty and `components` holds the parts:
   `[{"label_fa": "قیمت میلگرد", "value": 650000000, "unit": "rial_per_ton", "ref": ProvRef}]`, with
   `method_fa` giving the formula (e.g. spread = output − Σ tons_per_ton × input; energy = gas m³ × tariff + kWh × tariff).
@@ -337,53 +340,55 @@ Rules the app applies (all on the phone):
 
 ## Global market series (Platts, Fastmarkets/MB, Metal Expert, free official sources)
 
-Added 2026-12-18. Global benchmark prices come in as **files** (an export the subscriber downloads
-from their own account: Excel add-in or dashboard XLSX/CSV), as **manual entries with evidence**, or
-from **free official files** downloaded by the server (World Bank Pink Sheet, FRED, ECB). Nothing is
-scraped from any website. Every stored number traces back to one stored file and row.
+Added 2026-12-18 (licence enforcement removed the same day: there is no licence record, no
+per-user or per-use filtering, every series is readable by any logged-in user, usable in
+ratios and margins, and visible to the MCP tools and the MCP SQL tool). Global benchmark prices
+come in as **files** (an export the subscriber downloads from their own account: Excel add-in or
+dashboard XLSX/CSV), as **manual entries with evidence**, or from **free official files**
+downloaded by the server (World Bank Pink Sheet, FRED, ECB). Nothing is scraped from any website.
+Every stored number traces back to one stored file and row.
 
 **Fixed catalog.** `seeds/global_series.yaml` defines each series once: a stable `code`, Persian and
 English names, the chain `product` it informs (or none), and its **instruments**: one per provider
 assessment (`provider`, `symbol` as the provider publishes it, `bate`, `calc_type`, `currency`, `uom`,
-`basis`, `frequency`, `publish_weekday`, `licence`), each with **spec versions** (`effective_from`,
-grade/spec text, Fe %, moisture %, notice URL). A spec change (e.g. IODEX 62% → 61% Fe on 2026-01-02)
-is a new spec version and shows as a break in charts; values across a break are never spliced. Each
-series names one `primary` instrument, used for the chain's `global` price source.
+`basis`, `frequency`, `publish_weekday`, optional plain `attribution` text), each with **spec
+versions** (`effective_from`, grade/spec text, Fe %, moisture %, notice URL). A spec change (e.g.
+IODEX 62% → 61% Fe on 2026-01-02) is a new spec version and shows as a break in charts; values
+across a break are never spliced. Each series names one `primary` instrument; one series per
+product may be its `chain` series, whose primary (USD or IRR) feeds the chain's `global` price
+source. `db seed` inserts missing rows and never changes existing ones (`--force` overwrites).
+`attribution` is shown with the values and in provenance (e.g. "Source: World Bank Commodity Price
+Data (The Pink Sheet), CC BY 4.0"); it is never enforced.
 
 - `provider`: `platts`, `fastmarkets`, `metal_expert`, `argus`, `mysteel`, `kallanish`, `bigmint`, `steelorbis`, `world_bank`, `imf`, `fred`, `ecb`, `exchange`, `manual`.
 - `bate`: `c` (close), `h`, `l`, `mid`, `low`, `high`, `settle`, `value`. Display value: `c` for Platts, `mid` for Fastmarkets, `value` otherwise. Bates are separate instruments; providers are never averaged together.
 - `calc_type`: `assessment`, `weekly_avg`, `monthly_avg` (a provider's own average is stored as published, not recomputed).
 - `uom`: `t`, `dmt`, `wmt`, `dmtu`, `mt`; `currency`: `USD`, `EUR`, `CNY`, `TRY`, `AED`, `SAR`, `INR`, `IRR`, or `rate` for FX series.
-- `frequency`: `daily`, `weekly`, `monthly`, `quarterly`, `dekad`. Missing values are never forward-filled.
+- `frequency`: `daily`, `twice_weekly`, `weekly`, `fortnightly`, `dekad`, `monthly`, `quarterly` (or unknown). Missing values are never forward-filled. Monthly and quarterly values (and `monthly_avg`) are stored on the first day of their month.
 
 **Observations are never overwritten.** Natural key: (instrument, `assess_date`, `revision`). An import
-of the same value is `unchanged`; a different value for a stored date becomes a **pending revision**
-that an editor accepts or rejects (accepting supersedes the old row, which is kept); a provider-marked
-correction (Fastmarkets `Correction`, Platts `isCorrected`) is still pending but flagged `corrected`.
-An exact re-upload of a file (same SHA-256) is refused as a duplicate.
+of the same value is `unchanged` (also when it equals a pending or rejected revision); a different
+value for a stored date becomes a **pending revision** that an editor accepts or rejects (accepting
+supersedes the old row, which is kept); a provider-marked correction (Fastmarkets `Correction`,
+Platts `isCorrected`) is still pending but flagged `corrected`. An exact re-upload of a file (same
+SHA-256) is refused as a duplicate (409, also on a dry run). Rows are `rejected` (and reported in
+`problems`) for a bad or future date, a non-numeric or non-positive value (premiums may be
+negative), a currency or unit that contradicts the catalog, or two different values for one date
+in one file (with a `revision` column the highest revision wins).
 
-**Licences.** Each licensed instrument links to a `licence` record (`provider`, `name`, `contract_ref`,
-`holder`, `users` = usernames allowed to see it, `allow_display`, `allow_derived`, `allow_ai`,
-`storage_note`, `start`, `end`, `attribution`). The API returns a licensed instrument's values only to
-users on its licence; values from a licence without `allow_derived` are shown as published (no rial
-conversion, ratios or margins); without `allow_ai` they are left out of every MCP tool and the MCP SQL
-tool cannot read the global tables. `python -m orechain licence purge <id>` deletes a licence's
-observations, imports and stored files (backups are the operator's to purge). Free sources carry their
-attribution (e.g. "Source: World Bank Commodity Price Data (The Pink Sheet), CC BY 4.0").
-
-### Read endpoints (any logged-in user; licence-filtered)
+### Read endpoints (any logged-in user)
 
 - `GET /api/global/series` → `[{"code", "name_fa", "name_en", "product", "unit_display", "primary": Instrument, "instruments": [Instrument], "latest": {"date", "value", "unit", "instrument"}|null, "stale": bool}]`
-  with `Instrument = {"id", "provider", "symbol", "bate", "calc_type", "currency", "uom", "basis", "frequency", "licensed": bool, "attribution", "spec": {"effective_from", "text", "fe_pct", "moisture_pct"}}`.
-- `GET /api/global/series/{code}?instrument=&from=&to=` → `{"code", "instrument": Instrument, "x": ["1405/09/12", ...], "values": [...], "gdates": ["2026-12-03", ...], "breaks": [{"date", "from_spec", "to_spec", "notice_url"}], "corrected": ["1405/09/10"], "attribution"}` (`from`/`to` Jalali days).
-- Provenance: `kind=global` with `series`, optional `instrument`, and `day` → `evidence.type = "import_file"`: `{"file_name", "sha256", "preset", "imported_by", "imported_at", "row_ref", "licence": {"name", "attribution"}, "revisions": [{"value", "recorded_at", "status", "import_id"}], "evidence_file": {"name", "sha256"}|null}`.
-- The chain's `global` price source (prices, ratios, margins, overview) uses each product's primary instrument, monthly mean of its values for a month, converted with the free dollar of the same day (daily) or month (monthly); the conversion is reported in `fallback`/`method_fa` as derived. Manual `price_obs` rows with `source=global` remain valid and are used where no series covers the product.
+  with `Instrument = {"id", "provider", "symbol", "bate", "calc_type", "currency", "uom", "basis", "frequency", "attribution", "spec": {"effective_from", "text", "fe_pct", "moisture_pct"}}`.
+  `latest` is the primary's latest current value (or, while the primary has none, the newest of the other instruments); `stale` when it is older than its frequency allows (daily 7 days, twice weekly 10, weekly 14, fortnightly 21, dekad 20, monthly 62, quarterly 120). Additive: series `chain`, `rank`, `p1`, `note`; instrument `provider_fa`, `unit`, `publish_weekday`, `description`, `status`, `primary`, `replaces`, `code_public`, `verify`, `verify_note`, `last_date`, `count`, `pending`; `latest.gdate`, `latest.corrected`.
+- `GET /api/global/series/{code}?instrument=&from=&to=` → `{"code", "instrument": Instrument, "x": ["1405/09/12", ...], "values": [...], "gdates": ["2026-12-03", ...], "breaks": [{"date", "from_spec", "to_spec", "notice_url"}], "corrected": ["1405/09/10"], "attribution"}` (`from`/`to` Jalali days; current values only). Additive: `name_fa`, `name_en`, `unit`, `preliminary` and `pending` (Jalali days), `breaks[].gdate`.
+- Provenance: `kind=global` with `series`, optional `instrument`, and `day` → `evidence.type = "import_file"`: `{"file_name", "sha256", "preset", "imported_by", "imported_at", "row_ref", "revisions": [{"value", "recorded_at", "status", "import_id"}], "evidence_file": {"name", "sha256"}|null}`; the document's top-level `attribution` carries the instrument's attribution. A daily instrument needs a value on that day; for others the latest value within the staleness window before it is shown.
+- The chain's `global` price source (prices, ratios, margins, overview) uses each product's primary instrument, monthly mean of its values for a month, converted with the free dollar of the same day (daily) or month (monthly); the conversion is reported in `fallback`/`method_fa` as derived. A Jalali month that contains a spec break uses only the values from the break on. Price provenance for such a product has `evidence.type = "global_series"` (each value with its file, row and the rate used) and `components` that refer to `kind=global`. Manual `price_obs` rows with `source=global` remain valid and are used where no series covers the product.
 
 ### Admin endpoints (role `editor`)
 
-- `POST /api/admin/global/import` multipart: `file` (`.xlsx`/`.xls`/`.csv`), `preset` (`platts_excel`, `fastmarkets_excel`, `generic`, `world_bank_pink_sheet`, `fred_csv`, `ecb_csv`), `licence_id` (required for licensed providers), `dry_run` (default `true`) → `{"import_id"|null, "dry_run", "preset", "sha256", "rows": n, "inserted": n, "unchanged": n, "revised": n, "rejected": n, "unknown_symbols": [...], "problems": [{"row_ref", "message_fa"}], "preview": [{"row_ref", "series", "symbol", "bate", "date", "value", "status": "new|unchanged|revised|rejected"}]}` (preview: first 50 rows). Presets auto-detect columns (symbol/assessment code, description, date, bate or low/high/mid/close, currency, unit); an unknown layout is a 422 that lists the columns found. A symbol that is not in the catalog is reported, never stored.
-- `POST /api/admin/global/manual` multipart: `instrument_id`, `date` (Jalali), `value`, `note`, `evidence` (a PDF/PNG/JPG/XLSX of the source, required) → the same shape as an import of one row.
+- `POST /api/admin/global/import` multipart: `file` (`.xlsx`/`.csv`; `.xls` is refused with a request to save as `.xlsx`; at most 20 MB), `preset` (`platts_excel`, `fastmarkets_excel`, `generic`, `world_bank_pink_sheet`, `fred_csv`, `ecb_csv`), `dry_run` (default `true`), optional `date_order` (`dmy`/`mdy`, only for slash dates whose order the file does not show) and `note` → `{"import_id"|null, "dry_run", "preset", "sha256", "rows": n, "inserted": n, "unchanged": n, "revised": n, "rejected": n, "unknown_symbols": [...], "problems": [{"row_ref", "message_fa"}], "preview": [{"row_ref", "series", "symbol", "bate", "date", "value", "status": "new|unchanged|revised|rejected"}]}` (preview: first 50 rows; additive `skipped` count and preview `instrument_id`, `gdate`, `old_value`, `corrected`, `message_fa`). Presets auto-detect columns (symbol/assessment code, description, date, bate or low/high/mid/close, currency, unit); an unknown layout is a 422 that lists the columns found. A symbol that is not in the catalog is reported, never stored. An apply with no usable row is a 422 and stores nothing.
+- `POST /api/admin/global/manual` multipart: `instrument_id`, `date` (Jalali), `value`, `note`, `evidence` (a PDF/PNG/JPG/XLSX of the source, required), optional `dry_run` (default `false`) → the same shape as an import of one row (preset `manual`).
 - `GET /api/admin/global/template` → an `.xlsx` template for the `generic` preset (columns `provider, symbol, bate, assess_date, value, currency, uom, basis, calc_type, note` + a Persian guide sheet listing the catalog).
-- `GET /api/admin/global/imports` → `[{"id", "file_name", "sha256", "preset", "provider", "licence", "imported_by", "imported_at", "inserted", "unchanged", "revised", "rejected"}]`.
-- `GET /api/admin/global/revisions?status=pending` → `[{"id", "series", "instrument", "date", "old_value", "new_value", "change_pct", "corrected", "import_id", "recorded_at"}]`; `POST /api/admin/global/revisions/{id}/accept` and `/reject`.
-- `GET /api/admin/licences`, `POST /api/admin/licences`, `PUT /api/admin/licences/{id}` (fields as above).
+- `GET /api/admin/global/imports` → `[{"id", "file_name", "sha256", "preset", "provider", "imported_by", "imported_at", "inserted", "unchanged", "revised", "rejected"}]` (additive `kind`, `rows`, `skipped`, `status`, `source_url`, `evidence_file`).
+- `GET /api/admin/global/revisions?status=pending` (`pending`, `accepted` or `rejected`) → `[{"id", "series", "instrument", "date", "old_value", "new_value", "change_pct", "corrected", "import_id", "recorded_at"}]` (`instrument` = `{"id", "provider", "symbol", "bate", "calc_type"}`; additive `gdate`, `status`, `revision`, `decided_by`); `POST /api/admin/global/revisions/{id}/accept` and `/reject` → the revision (404 unknown id, 409 when already decided).

@@ -8,7 +8,9 @@ endpoint that shows it, so they agree exactly:
   companies' domestic Σ amount × 10⁶ ÷ Σ tons (evidence: the letter and its parsed rows);
   bazaar / global: mean of the manual observations, ex-VAT, USD at that day's free rate
   (evidence: the observations; the audit log records who wrote prices and when, but not
-  per row, so the writes are listed separately).
+  per row, so the writes are listed separately). Global for a product with a chain series:
+  the primary instrument's values (evidence type ``global_series``: each value with its
+  file, row and the free-dollar rate used; the rial figure is derived).
 - ``fx``: ``/api/fx`` — monthly mean of daily closes, or one day's close.
 - ``codal``: a company's month — with ``product`` the rate (rial per ton) of ``market``
   (domestic by default; ``export``; ``blend`` = both), which for فخوز billet equals
@@ -17,6 +19,8 @@ endpoint that shows it, so they agree exactly:
   ``source`` unless ``source_b`` is given).
 - ``margin``: ``/api/margins`` (``unit=rial``); ``metric`` picks margin (default),
   spread, energy or margin_pct.
+- ``global``: one published value of a global series (``series``, optional ``instrument``,
+  ``day``): evidence type ``import_file`` (``globaldata.read.provenance_global``).
 
 Functions raise ``NotFound`` (Persian message) when there is no such value; parameter
 validation is the caller's (``api.routes_quality``).
@@ -37,9 +41,9 @@ from orechain.metrics.codal import codal_url
 from orechain.metrics.common import (daily_fx, div, fx_frame, fx_monthly, links, num,
                                      product_maps, tariff_at, tariffs, vat_rate)
 from orechain.models import (AuditLog, CodalLetter, CollectorRun, Company, CompanyMonth,
-                             ImeTrade, PriceObs, RawDocument)
+                             ImeTrade, MktImport, PriceObs, RawDocument)
 
-KINDS = ("price", "fx", "codal", "ratio", "margin")
+KINDS = ("price", "fx", "codal", "ratio", "margin", "global")
 FX_KINDS = ("free", "nima")
 MARKETS = ("domestic", "export", "blend")
 METRICS = ("margin", "spread", "energy", "margin_pct")
@@ -127,7 +131,10 @@ def source_updated(session: Session, source: str) -> datetime | None:
     if source == "fx":
         return session.scalar(select(func.max(CollectorRun.finished_at)).where(
             CollectorRun.collector == "fx_tgju", CollectorRun.status == "ok"))
-    return session.scalar(select(func.max(AuditLog.at)).where(AuditLog.action.like("price.%")))
+    manual = session.scalar(select(func.max(AuditLog.at)).where(AuditLog.action.like("price.%")))
+    if source == "global":
+        return _latest(manual, session.scalar(select(func.max(MktImport.imported_at))))
+    return manual
 
 
 def _latest(*values: datetime | None) -> datetime | None:
@@ -291,6 +298,51 @@ def _jd(g: date) -> str:
     return jdate_str(g)
 
 
+def _price_series(session: Session, product: str, ym: str | None, day: str | None):
+    """Evidence of a global price taken from a chain series; None when none covers it."""
+    from orechain.globaldata.chain import evidence_rows, monthly_kind
+    from orechain.globaldata.read import unit_of
+
+    y, m = parse_ym(ym or day[:7])
+    hit = evidence_rows(session, product, y, m, _gday(day) if day else None)
+    if hit is None:
+        return None
+    s, inst, rows = hit
+    monthly = monthly_kind(inst)
+    skipped = [r for r in rows if not r["used"]]
+    method = (f"قیمت جهانی از سری «{s.name_fa}»، ابزار اصلی {inst.symbol} ({inst.provider}، "
+              f"باتهٔ {inst.bate}، {unit_of(inst)}): "
+              + ("مقدار همان روز" if day else "میانگین سادهٔ مقدارهای منتشرشدهٔ ماه")
+              + "، به ریال برده‌شده با "
+              + ("میانگین ماهانهٔ دلار آزاد" if monthly else "دلار آزاد همان روز")
+              + " (عدد ریالی مشتق است؛ عدد منتشرشده دلاری است)."
+              + (f" {len(skipped)} مقدارِ پیش از تغییر مشخصات در این ماه کنار گذاشته شد "
+                 f"(سری پیوند زده نمی‌شود)." if skipped else ""))
+    ev = {"type": "global_series", "series": s.code, "instrument": inst.id,
+          "symbol": inst.symbol, "provider": inst.provider, "bate": inst.bate,
+          "unit": unit_of(inst), "attribution": inst.attribution, "derived": True,
+          "count": len(rows), "rows": rows[:SHOWN_MAX * 2]}
+    comps = [{"label_fa": f"{inst.symbol} ({inst.bate})، {r['date']}", "value": r["value"],
+              "unit": unit_of(inst), "role": "observation",
+              "ref": {"kind": "global", "series": s.code, "instrument": inst.id,
+                      "day": r["date"]}} for r in rows[:SHOWN_MAX]]
+    ids = {r["import_id"] for r in rows}
+    updated = session.scalar(select(func.max(MktImport.imported_at))
+                             .where(MktImport.id.in_(ids))) if ids else None
+    return method, ev, comps, updated
+
+
+def global_note(session: Session, products) -> str:
+    """The derived-value note for global prices that come from a series."""
+    from orechain.globaldata.chain import chain_rows
+    _, covered = chain_rows(session)
+    hit = [p for p in products if p in covered]
+    if not hit:
+        return ""
+    return (" قیمت جهانی " + "، ".join(_name(session, p) for p in hit) + " از سری‌های جهانی "
+            "(ابزار اصلی هر سری) است و با دلار آزاد به ریال برده شده است (مقدار مشتق).")
+
+
 def provenance_price(session: Session, product: str, source: str, ym: str | None,
                      day: str | None) -> dict:
     value = price_value(session, product, source, ym, day)
@@ -298,15 +350,20 @@ def provenance_price(session: Session, product: str, source: str, ym: str | None
     when = _when(ym, day)
     if value is None:
         raise NotFound(f"برای {name} از {m_prices.SOURCE_NAMES[source]} در {when} قیمتی ثبت نشده است.")
+    comps = None
+    series = _price_series(session, product, ym, day) if source == "global" else None
     if source == "ime":
         method, ev, lk, updated = _price_ime(session, product, ym, day)
     elif source == "codal":
         method, ev, lk, updated = _price_codal(session, product, ym)
+    elif series is not None:
+        method, ev, comps, updated = series
+        lk = []
     else:
         method, ev, lk, updated = _price_manual(session, product, source, ym, day)
     return _doc("price", f"قیمت {name}، {m_prices.SOURCE_NAMES[source]}، {when}", value,
                 "rial_per_ton", method, _source(source), period(ym, day), updated, ev,
-                links_=lk, ref=price_ref(product, source, ym, day))
+                comps, links_=lk, ref=price_ref(product, source, ym, day))
 
 
 # --- fx --------------------------------------------------------------------------------
@@ -436,6 +493,8 @@ def provenance_ratio(session: Session, product: str, source: str, ym: str,
         raise NotFound(f"نسبت برای {month_fa(ym)} حساب نمی‌شود: {missing} در این ماه قیمت ندارد.")
     method = (f"نسبت = قیمت {name} ÷ {other}، هر دو ریال بر تن در همان ماه "
               f"(کسر ساده؛ 0.22 یعنی 22٪).")
+    method += global_note(session, [p for p, src in ((product, source), (b, source_b))
+                                    if p and src == "global"])
     extra = {"ref": {"kind": "ratio", "product": product, "source": source, "ym": ym,
                      **({"ref": ref} if ref else {"b": b})}}
     if not ref and source_b and source_b != source:
@@ -509,6 +568,10 @@ def provenance_margin(session: Session, link: str, method: str, source: str, ym:
                 " گرفته شد چون منبع انتخابی در 12 ماه اخیر برایش قیمتی نداشت."
     method_fa = (f"اختلاف قیمت = قیمت محصول − Σ (تن نهاده برای هر تن × قیمت نهاده)؛ {energy_fa}؛ "
                  f"حاشیه = اختلاف قیمت − انرژی؛ درصد حاشیه = حاشیه ÷ قیمت محصول × 100." + fb_fa)
+    from_global = [c for c, hit in [(lk["output"], po)] + [
+        (i["product"], lp.get(i["product"], {}).get(ym)) for i in lk["inputs"]]
+        if hit and hit[1] == "global"]
+    method_fa += global_note(session, from_global)
     unit = "pct" if metric == "margin_pct" else "rial_per_ton"
     title = f"{METRIC_FA[metric]} {lk['name_fa']}، {METHOD_FA[method]}، {month_fa(ym)}"
     return _doc("margin", title, value, unit, method_fa, _source(source), period(ym, None),
@@ -522,5 +585,6 @@ def provenance_margin(session: Session, link: str, method: str, source: str, ym:
 
 __all__ = ["KINDS", "FX_KINDS", "MARKETS", "METRICS", "NotFound", "provenance_price",
            "provenance_fx", "provenance_codal", "provenance_ratio", "provenance_margin",
+           "global_note",
            "price_value", "fx_value", "codal_value", "price_ref", "codal_ref", "month_fa",
            "period", "source_updated"]

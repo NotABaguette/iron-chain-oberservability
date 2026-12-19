@@ -3,6 +3,8 @@
 Thresholds (days since the last date): IME 7, free dollar 4, bazaar 7, global 40;
 Codal: latest resolved period ended more than 70 days ago (≈ 2 months);
 national: latest approved month ended more than 100 days ago (≈ 3 months).
+Global: the latest manual global price or the latest current value of a chain series'
+primary instrument (what feeds the chain's global prices).
 """
 from __future__ import annotations
 
@@ -12,7 +14,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from orechain.core.jalali import jdate_str, month_last_day, to_gregorian
-from orechain.models import CompanyMonth, FxRate, ImeTrade, NationalStat, PriceObs
+from orechain.models import CompanyMonth, FxRate, ImeTrade, MktObs, NationalStat, PriceObs
 
 THRESHOLD_DAYS = {"ime": 7, "fx": 4, "bazaar": 7, "global": 40, "codal": 70, "national": 100}
 NAMES = {"ime": "بورس کالا", "codal": "کدال", "fx": "دلار آزاد", "bazaar": "بازار آزاد",
@@ -42,6 +44,16 @@ def freshness(session: Session, today: date | None = None) -> list[dict]:
     last["fx"] = (g, jdate_str(g) if g else None)
     for src in ("bazaar", "global"):
         g = session.scalar(select(func.max(PriceObs.gdate)).where(PriceObs.source == src))
+        if src == "global":
+            from orechain.globaldata.chain import chain_instruments
+            ids = [inst.id for _, inst in chain_instruments(session).values()]
+            s = session.scalar(select(func.max(MktObs.assess_date)).where(
+                MktObs.instrument_id.in_(ids), MktObs.status == "current")) if ids else None
+            if isinstance(g, str):
+                g = date.fromisoformat(g)
+            if isinstance(s, str):
+                s = date.fromisoformat(s)
+            g = max((d for d in (g, s) if d is not None), default=None)
         last[src] = (g, jdate_str(g) if g else None)
     p = session.scalar(select(func.max(CompanyMonth.jyear * 100 + CompanyMonth.jmonth)))
     last["codal"] = _period_end(p // 100, p % 100) if p else (None, None)

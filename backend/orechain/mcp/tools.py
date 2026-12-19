@@ -19,9 +19,10 @@ from sqlalchemy.orm import Session
 
 from orechain.api import routes_data
 from orechain.api import routes_quality
-from orechain.api.deps import v_enum, v_product, v_products, v_ym
+from orechain.api.deps import v_day, v_enum, v_product, v_products, v_ym
 from orechain.api.routes_data import GRAINS, METHODS, REFS, SOURCES, UNITS, _range
 from orechain.core.db import get_sessionmaker
+from orechain.globaldata import read as g_read
 from orechain.mcp import sql as mcp_sql
 from orechain.metrics import balance as m_balance
 from orechain.metrics import codal as m_codal
@@ -244,6 +245,22 @@ def _provenance(a: dict) -> dict:
         return routes_quality.provenance_query(s, **a)
 
 
+def _global_series(a: dict) -> dict:
+    code = (a.get("code") or "").strip() or None
+    inst = a.get("instrument")
+    if inst is not None and not isinstance(inst, int):
+        raise ToolError("instrument must be an integer instrument id.")
+    if not code and (inst is not None or a.get("from_day") or a.get("to_day")):
+        raise ToolError("instrument, from_day and to_day need a series code.")
+    frm = v_day(a["from_day"], "از تاریخ") if a.get("from_day") else None
+    to = v_day(a["to_day"], "تا تاریخ") if a.get("to_day") else None
+    with _session() as s:
+        try:
+            return g_read.mcp_series(s, code, inst, frm, to)
+        except g_read.NotFound as exc:
+            raise HTTPException(404, str(exc)) from None
+
+
 def _query(a: dict) -> dict:
     if "sql" not in a:
         raise ToolError("Argument 'sql' is required.")
@@ -329,6 +346,27 @@ TABLE_NOTES: dict[str, str] = {
                     "the raw folder).",
     "collector_run": "One row per collector run or window: status ok, failed, empty or "
                      "running; rows written; error text; started_at/finished_at in UTC.",
+    "mkt_series": "Global market series catalog (seeds/global_series.yaml): code, names, "
+                  "product_id it informs (NULL for none); chain = 1 marks the product's "
+                  "series whose primary instrument feeds the global price source.",
+    "mkt_instrument": "One provider assessment of a series: (provider, symbol, bate, "
+                      "calc_type) unique; currency (rate = an FX rate) and uom (t, dmt, wmt, "
+                      "dmtu, mt) of the published value; is_primary = the series' display "
+                      "instrument; verify = 1 when the code is unconfirmed (verify_note); "
+                      "aliases separated by |; attribution = credit line to show.",
+    "mkt_spec_version": "Spec/grade of an instrument in force from effective_from (NULL = "
+                        "since launch); a later version is a break (values across it are "
+                        "never spliced).",
+    "mkt_import": "One imported file (kind file, manual or collector): sha256 unique, "
+                  "raw_document_id = the stored file, preset, imported_by/imported_at (UTC), "
+                  "counts inserted/unchanged/revised/rejected/skipped; evidence_* = the "
+                  "source document of a manual entry.",
+    "mkt_obs": "Global observations as published (value in the instrument's currency and "
+               "uom, never converted): assess_date (Gregorian) with jdate/jyear/jmonth; "
+               "status current (shown), pending (a changed value awaiting an editor), "
+               "superseded (replaced by an accepted revision) or rejected; revision 0, 1, ...; "
+               "corrected = provider correction flag; row_ref = cell in the imported file. "
+               "Use status = 'current' for the values the dashboard shows.",
 }
 
 
@@ -386,7 +424,9 @@ TOOL_LIST: list[Tool] = [
          "code), name_fa, data (price per ton, aligned with x, null where missing) and "
          "volume (tons; ime and codal only). ime = volume-weighted benchmark trades; codal "
          "= tracked companies' domestic sales amount / tons; bazaar/global = mean of "
-         "observations, ex-VAT. Codal has no daily grain (answers monthly). Includes the "
+         "observations, ex-VAT; global for a product with a chain series = that series' "
+         "primary instrument, converted with the free dollar (derived). Codal has no daily "
+         "grain (answers monthly). Includes the "
          "current, unfinished month.",
          _price_series, {"products": PRODUCTS, "source": SOURCE, "unit": UNIT, "grain": GRAIN,
                          **MONTH_RANGE}),
@@ -491,7 +531,9 @@ TOOL_LIST: list[Tool] = [
          "margins, the components each with its own reference to query again. kind=price: "
          "product, source, ym or day; fx: fx (free/nima), ym or day; codal: ticker, ym, "
          "optional product and market; ratio: product, source, ym and ref or b; margin: "
-         "link, method, source, ym, optional metric. Persian error when there is no value.",
+         "link, method, source, ym, optional metric; global: series, optional instrument, "
+         "day (the imported file, row, revisions and attribution of one published global "
+         "value). Persian error when there is no value.",
          _provenance,
          {"kind": _enum(m_provenance.KINDS, None, "What the number is."),
           "product": {"type": "string", "description": "Product code (from get_catalog)."},
@@ -511,8 +553,28 @@ TOOL_LIST: list[Tool] = [
           "link": {"type": "string", "description": "Chain link code (from get_catalog; "
                    "kind=margin)."},
           "method": METHOD,
-          "metric": _enum(m_provenance.METRICS, "margin", "Which margin value (kind=margin).")},
+          "metric": _enum(m_provenance.METRICS, "margin", "Which margin value (kind=margin)."),
+          "series": {"type": "string", "description": "Global series code (from "
+                     "get_global_series; kind=global)."},
+          "instrument": {"type": "integer", "description": "Instrument id (kind=global; "
+                         "default: the series' primary instrument)."}},
          ("kind",)),
+    Tool("get_global_series", "Global market series (Platts, Fastmarkets, World Bank, ...)",
+         "Global benchmark series (same as /api/global/series): without code, every series "
+         "(code, names, product, unit_display, primary instrument, instruments with provider, "
+         "symbol, bate, calc_type, currency, uom, basis, frequency, spec, attribution, "
+         "last_date, count; latest value and stale flag). With code, one series (same as "
+         "/api/global/series/{code}): x (Jalali days), values (as published, in the "
+         "instrument's currency and unit, never converted or averaged across providers), "
+         "gdates, breaks (spec changes; values across a break are not comparable), corrected "
+         "days, pending revision days, attribution. Only current values; missing days are "
+         "not filled.",
+         _global_series,
+         {"code": {"type": "string", "description": "Series code; omit for the list."},
+          "instrument": {"type": "integer", "description": "Instrument id within the series "
+                         "(default: primary)."},
+          "from_day": {"type": "string", "description": "First Jalali day YYYY/MM/DD."},
+          "to_day": {"type": "string", "description": "Last Jalali day YYYY/MM/DD."}}),
     Tool("describe_database", "Database tables and columns",
          "Tables and columns of the app's SQLite database (types, nullability, keys, "
          "allowed values) with notes on units and keys, for writing query_database "
