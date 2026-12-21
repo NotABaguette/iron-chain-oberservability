@@ -12,6 +12,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, File, HTTPException, Query, Response, UploadFile
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
+from starlette.concurrency import run_in_threadpool
 
 from orechain.api.deps import CurrentUser, get_db, record_write, require_editor
 from orechain.api.routes_global import _flag, _read
@@ -121,9 +122,10 @@ async def post_import(source: str = Query(...), dry_run: str | None = Query(None
     s = _source(source, IMPORT_SOURCES, "query")
     dry = _flag(dry_run, "dry_run", True)
     content = await _read(file)
-    try:
-        return import_file(s, content or b"", (file.filename or "upload").strip(),
-                           user.username, dry_run=dry)
+    try:   # parsing a large file must not block the event loop
+        return await run_in_threadpool(import_file, s, content or b"",
+                                       (file.filename or "upload").strip(), user.username,
+                                       dry_run=dry)
     except DataAdminError as exc:
         raise _err(exc) from None
 
