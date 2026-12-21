@@ -41,7 +41,8 @@ def provenance_query(db: Session, kind: str | None = None, product: str | None =
                      ref: str | None = None, b: str | None = None, source_b: str | None = None,
                      link: str | None = None, method: str | None = None,
                      metric: str | None = None, series: str | None = None,
-                     instrument: str | int | None = None) -> dict:
+                     instrument: str | int | None = None,
+                     settlement: str | None = None) -> dict:
     """Validate a ProvRef (422 with a Persian detail) and build its provenance (404 if none)."""
     k = v_enum(kind, prov.KINDS, "نوع (kind)")
     if k == "global":
@@ -63,7 +64,9 @@ def provenance_query(db: Session, kind: str | None = None, product: str | None =
             src = v_enum(source, SOURCES, "منبع", "ime")
             code = v_product(db, product)
             m, d = _period(ym, day, allow_day=src != "codal")
-            return prov.provenance_price(db, code, src, m, d)
+            stl = v_enum(settlement, prov.PROV_SETTLEMENTS, "نوع تسویه (settlement)",
+                         "headline")
+            return prov.provenance_price(db, code, src, m, d, stl)
         if k == "fx":
             kind_fx = v_enum(fx, prov.FX_KINDS, "نوع دلار (fx)", "free")
             m, d = _period(ym, day)
@@ -109,8 +112,9 @@ def get_provenance(kind: str | None = None, product: str | None = None,
                    ref: str | None = None, b: str | None = None, source_b: str | None = None,
                    link: str | None = None, method: str | None = None,
                    metric: str | None = None, series: str | None = None,
-                   instrument: str | None = None, db: Session = Depends(get_db)) -> dict:
+                   instrument: str | None = None, settlement: str | None = None,
+                   db: Session = Depends(get_db)) -> dict:
     return provenance_query(db, kind=kind, product=product, source=source, ym=ym, day=day,
                             fx=fx, ticker=ticker, market=market, ref=ref, b=b,
                             source_b=source_b, link=link, method=method, metric=metric,
-                            series=series, instrument=instrument)
+                            series=series, instrument=instrument, settlement=settlement)

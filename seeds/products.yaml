@@ -5,6 +5,12 @@
 # previous_specs: labels shipped before. `python -m orechain.mapping.sync --source ime`
 #   replaces a database label that is empty or still one of these with benchmark_spec;
 #   a label changed by hand is left alone. `db seed --force` overwrites every label.
+# ime_settlement: the headline IME settlement group (cash = «نقدی» paid in cash, credit = «نقدی /
+#   اعتباری» or «اعتباری», credit allowed). Fixed here and never switched by the data: cash when
+#   cash-paid benchmark lots traded in at least 95% of the product's benchmark months since
+#   1400, else the group that covers more months (counts in the comment, measured 1405/09/30).
+#   The other group is a separate series; the two are never averaged. Products without IME
+#   benchmark trades since 1400 take cash. `python -m orechain.mapping.sync` applies it.
 products:
   - code: ore
     name_fa: سنگ آهن دانه‌بندی (کلوخه)
@@ -12,93 +18,109 @@ products:
     sort_order: 10
     benchmark_spec: سنگ آهن دانه‌بندی چهار معدن پرعیار، نقدی و سلف
     previous_specs: [سنگ آهن دانه‌بندی]
+    ime_settlement: credit  # since 1400: 20 months; cash-paid 7, credit allowed 17
   - code: concentrate
     name_fa: کنسانتره سنگ آهن
     stage: concentrate
     sort_order: 20
     benchmark_spec: کنسانتره، نقدی و سلف
     previous_specs: [کنسانتره]
+    ime_settlement: credit  # since 1400: 67 months; cash-paid 50, credit allowed 60
   - code: pellet
     name_fa: گندله
     stage: pellet
     sort_order: 30
     benchmark_spec: گندله، نقدی و سلف
     previous_specs: [گندله]
+    ime_settlement: credit  # since 1400: 67 months; cash-paid 56, credit allowed 63
   - code: dri
     name_fa: آهن اسفنجی
     stage: dri
     sort_order: 40
     benchmark_spec: آهن اسفنجی، نقدی
     previous_specs: [آهن اسفنجی]
+    ime_settlement: cash  # since 1400: 68 months; cash-paid 68, credit allowed 55
   - code: hbi
     name_fa: آهن اسفنجی فشرده (HBI)
     stage: dri
     sort_order: 45
     benchmark_spec: آهن اسفنجی بریکت (HBI)، نقدی و سلف
     previous_specs: [HBI]
+    ime_settlement: cash  # since 1400: 56 months; cash-paid 56, credit allowed 25
   - code: scrap
     name_fa: قراضه آهن
     stage: scrap
     sort_order: 50
     benchmark_spec: قراضه آهن، نقدی و سلف
     previous_specs: [قراضه آهن]
+    ime_settlement: cash  # no IME benchmark trades since 1400
   - code: billet
     name_fa: شمش (بیلت/بلوم)
     stage: semi
     sort_order: 70
     benchmark_spec: بلوم 150×150 3SP/5SP، نقدی
     previous_specs: [بلوم 150×150 5SP]
+    ime_settlement: cash  # since 1400: 69 months; cash-paid 69, credit allowed 59
   - code: slab
     name_fa: اسلب
     stage: semi
     sort_order: 75
     benchmark_spec: تختال C، سلف
     previous_specs: [اسلب]
+    ime_settlement: credit  # since 1400: 69 months; cash-paid 48, credit allowed 68
   - code: rebar
     name_fa: میلگرد
     stage: long
     sort_order: 80
     benchmark_spec: میلگرد A3 سایز 14 تا 20، نقدی و سلف
     previous_specs: [میلگرد A3 سایز 14 تا 20]
+    ime_settlement: cash  # since 1400: 69 months; cash-paid 69, credit allowed 69
   - code: beam
     name_fa: تیرآهن
     stage: long
     sort_order: 82
     benchmark_spec: تیرآهن 14 تا 18 ذوب آهن اصفهان، نقدی و سلف
     previous_specs: [تیرآهن]
+    ime_settlement: credit  # since 1400: 69 months; cash-paid 33, credit allowed 68
   - code: sections
     name_fa: نبشی و ناودانی
     stage: long
     sort_order: 84
     benchmark_spec: نبشی و ناودانی، نقدی و نسیه
     previous_specs: [نبشی و ناودانی]
+    ime_settlement: cash  # since 1400: 64 months; cash-paid 63, credit allowed 60
   - code: wire_rod
     name_fa: مفتول (کلاف)
     stage: long
     sort_order: 86
     benchmark_spec: مفتول 5.5 و 6.5، نقدی و سلف
     previous_specs: [مفتول]
+    ime_settlement: credit  # since 1400: 63 months; cash-paid 53, credit allowed 56
   - code: hrc
     name_fa: ورق گرم
     stage: flat
     sort_order: 90
     benchmark_spec: ورق گرم فولاد مبارکه
     previous_specs: [ورق گرم]
+    ime_settlement: credit  # since 1400: 66 months; cash-paid 3, credit allowed 63
   - code: crc
     name_fa: ورق سرد
     stage: flat
     sort_order: 92
     benchmark_spec: ورق سرد B، نقدی و سلف
     previous_specs: [ورق سرد]
+    ime_settlement: cash  # since 1400: 68 months; cash-paid 55, credit allowed 50
   - code: galvanized
     name_fa: ورق گالوانیزه (پوشش‌دار)
     stage: flat
     sort_order: 94
     benchmark_spec: ورق گالوانیزه G، نقدی و سلف
     previous_specs: [ورق گالوانیزه]
+    ime_settlement: credit  # since 1400: 69 months; cash-paid 51, credit allowed 69
   - code: pipe
     name_fa: لوله فولادی
     stage: pipe
     sort_order: 100
     benchmark_spec: لوله، نقدی و سلف
     previous_specs: [لوله]
+    ime_settlement: cash  # no IME benchmark trades since 1400

@@ -89,6 +89,10 @@ Owner decision, 2026-12-21: "cash payment and credit payment, separate everythin
   - `split` returns up to three entries per product with keys `billet:cash`, `billet:credit`, `billet:unknown`.
 - `GET /api/meta` products gain `ime_settlement` (`cash|credit`).
 - `GET /api/provenance?kind=price&source=ime` takes the same `settlement` (default headline). Its rows gain `settlement` (IME's own text), the method line names the group and the contract types really used, and `other_group: {settlement, settlement_fa, price, qty_total, count}` gives the other group for the same period, or null.
+- As built (backend):
+  - The response of `GET /api/series/prices` (ime) carries `breaks` at the top level (every shown product's break points, one entry per point, inside the range; empty for `cash` / `credit`); each ime entry also carries its own `breaks`. Other sources have no `breaks`.
+  - `GET /api/provenance` `settlement` is `headline|cash|credit|unknown`; `other_group` is a top-level field of the document (null when the shown group is `unknown` or the other group did not trade); `evidence` gains `settlement` / `settlement_fa` of the shown group.
+  - Stored as `ime_trade.settlement` (IME's text, NULL when empty) and `product.ime_settlement`. A re-fetch that only adds a missing settlement is counted as `settlement_filled`, not as an update. `python -m orechain.collectors.ime_settlement` fills stored rows from the raw store (API answers and own-file imports, no network; run by the setup scripts after the mapping sync) and is idempotent.
 
 ## Ratios
 

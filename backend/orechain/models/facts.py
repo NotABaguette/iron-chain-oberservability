@@ -63,6 +63,8 @@ class ImeTrade(Base):
     unit: Mapped[str | None] = mapped_column(String(32))
     talar: Mapped[str | None] = mapped_column(String(64))
     delivery_date: Mapped[str | None] = mapped_column(String(32))
+    # IME «نوع تسویه» as published (نقدی / نقدی / اعتباری / اعتباری); None = empty at IME
+    settlement: Mapped[str | None] = mapped_column(String(32))
     product_id: Mapped[int | None] = mapped_column(ForeignKey("product.id"))
     is_benchmark: Mapped[bool] = mapped_column(Boolean, default=False)
     raw_document_id: Mapped[int | None] = mapped_column(ForeignKey("raw_document.id"))

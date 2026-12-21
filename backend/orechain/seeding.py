@@ -66,6 +66,16 @@ def _display_bate(bates: list[str]) -> str:
     return bates[0]
 
 
+def settlement_of(item: dict[str, Any]) -> str:
+    """A products.yaml item's headline IME settlement group (``cash`` when not given)."""
+    from orechain.core.settlement import DEFAULT_HEADLINE, HEADLINE_GROUPS
+    value = item.get("ime_settlement") or DEFAULT_HEADLINE
+    if value not in HEADLINE_GROUPS:
+        raise ValueError(f"products.yaml {item.get('code')}: ime_settlement must be one of "
+                         f"{', '.join(HEADLINE_GROUPS)}, not {value!r}")
+    return value
+
+
 def _set(obj, values: dict[str, Any]) -> None:
     for k, v in values.items():
         setattr(obj, k, v)
@@ -114,6 +124,7 @@ class _Loader:
             values = {k: it.get(k) for k in ("code", "name_fa", "stage", "sort_order",
                                              "benchmark_spec")}
             values["unit"] = it.get("unit") or "ton"
+            values["ime_settlement"] = settlement_of(it)
             existing = self.s.scalar(select(Product).where(Product.code == it["code"]))
             self._upsert("product", existing, Product, values)
         self.s.flush()

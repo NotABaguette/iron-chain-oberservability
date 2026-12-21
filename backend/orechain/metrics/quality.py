@@ -5,8 +5,9 @@ latest audit result and Codal's ``codal_state.json``). Nothing here sends a requ
 
 Completeness (``completeness``):
 - IME, one row per benchmark product: months from its first month with a usable benchmark
-  trade (the same trades ``/api/series/prices`` averages) to the current month if it has
-  trades, else the last ended month. A product without trades in the last
+  trade of its headline settlement group (the same trades ``/api/series/prices`` averages
+  by default; a month with only the other group's lots is missing) to the current month if
+  it has trades, else the last ended month. A product without trades in the last
   ``INACTIVE_MONTHS`` (12) months is inactive (``active: false``, e.g. scrap after 1394):
   its range ends at its last month with trades.
 - Codal, one row per company with resolved months: first resolved month to the last

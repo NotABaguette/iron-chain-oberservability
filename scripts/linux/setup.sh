@@ -10,9 +10,11 @@
 #   --online forces PyPI.
 # - Copies .env.example to .env if there is no .env yet (mode 600).
 # - Runs "db init" (migrations) and "db seed" (inserts missing reference rows only), then
-#   "orechain.mapping.sync --source ime": the IME mapping rules and product spec labels
-#   follow the seeds (stale seed rules removed, rules added in the app kept), and trades are
-#   mapped again. Changes nothing on a fresh install or when nothing changed.
+#   "orechain.mapping.sync --source ime": the IME mapping rules, product spec labels and
+#   headline settlement groups follow the seeds (stale seed rules removed, rules added in the
+#   app kept), and trades are mapped again; then "orechain.collectors.ime_settlement" fills
+#   the IME settlement of stored trades from the raw store (no network).
+#   Changes nothing on a fresh install or when nothing changed.
 #
 # Run it as the user that will run the service (e.g. sudo -u orechain ...), so that
 # .env, backend/.venv and data/ are owned by that user.
@@ -129,6 +131,7 @@ cd "$BACKEND"
 "$VENV_PY" -m orechain db init || die "db init failed"
 "$VENV_PY" -m orechain db seed || die "db seed failed"
 "$VENV_PY" -m orechain.mapping.sync --source ime || die "mapping sync failed"
+"$VENV_PY" -m orechain.collectors.ime_settlement || die "IME settlement backfill failed"
 
 cat <<EOF
 

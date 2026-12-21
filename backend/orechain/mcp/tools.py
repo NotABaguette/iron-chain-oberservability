@@ -20,7 +20,7 @@ from sqlalchemy.orm import Session
 from orechain.api import routes_data
 from orechain.api import routes_quality
 from orechain.api.deps import v_day, v_enum, v_product, v_products, v_ym
-from orechain.api.routes_data import GRAINS, METHODS, REFS, SOURCES, UNITS, _range
+from orechain.api.routes_data import GRAINS, METHODS, REFS, SETTLEMENTS, SOURCES, UNITS, _range
 from orechain.core.db import get_sessionmaker
 from orechain.globaldata import read as g_read
 from orechain.mcp import sql as mcp_sql
@@ -77,6 +77,14 @@ METHOD = _enum(METHODS, "norm", "Energy cost method: norm = standard gas/electri
 UNIT = _enum(UNITS, "rial", "Price unit: rial per ton, or usd per ton converted with the "
              "free-market dollar.")
 GRAIN = _enum(GRAINS, "month", "Time grain: month (Jalali months) or day (trading days).")
+SETTLEMENT_DOC = ("IME settlement group («نوع تسویه»): cash = lots paid in cash («نقدی»), "
+                  "credit = lots that allow credit payment («نقدی / اعتباری» or «اعتباری»; "
+                  "they price higher). The two are never averaged together; every product "
+                  "has one fixed headline group (ime_settlement in get_catalog), used by "
+                  "every single-number figure.")
+SETTLEMENT = _enum(SETTLEMENTS, "headline", SETTLEMENT_DOC + " headline = the product's "
+                   "headline group; split = one series per group (keys <code>:cash, "
+                   "<code>:credit, <code>:unknown for unlabelled old trades). ime only.")
 FROM = _month("First month (inclusive); omitted: from the earliest data.")
 TO = _month("Last month (inclusive); omitted: up to the latest data.")
 
@@ -155,10 +163,12 @@ def _overview(a: dict) -> dict:
 def _price_series(a: dict) -> dict:
     with _session() as s:
         f, t = _range(a.get("from_month"), a.get("to_month"))
-        return prices.price_series(s, v_products(s, _csv(a.get("products"))),
-                                   v_enum(a.get("source"), SOURCES, "منبع", "ime"),
+        src = v_enum(a.get("source"), SOURCES, "منبع", "ime")
+        stl = v_enum(a.get("settlement"), SETTLEMENTS, "نوع تسویه", "headline")
+        return prices.price_series(s, v_products(s, _csv(a.get("products"))), src,
                                    v_enum(a.get("unit"), UNITS, "واحد", "rial"),
-                                   v_enum(a.get("grain"), GRAINS, "بازه زمانی", "month"), f, t)
+                                   v_enum(a.get("grain"), GRAINS, "بازه زمانی", "month"), f, t,
+                                   stl if src == "ime" else "headline")
 
 
 def _fx(a: dict) -> dict:
@@ -291,7 +301,8 @@ DB_CONVENTIONS = [
 TABLE_NOTES: dict[str, str] = {
     "product": "Products of the chain; code is the product code; stage is one of ore, "
                "concentrate, pellet, dri, scrap, semi, long, flat, pipe; benchmark_spec is "
-               "the spec used as the product's benchmark price.",
+               "the spec used as the product's benchmark price; ime_settlement is its "
+               "headline IME settlement group (cash or credit).",
     "company": "Companies tracked on Codal; ticker is the Persian Codal symbol (فخوز = "
                "Khuzestan Steel); profile single_step or integrated; main_link_code is the "
                "chain link a single-step producer represents.",
@@ -312,9 +323,14 @@ TABLE_NOTES: dict[str, str] = {
                  "are rial per ton (IME publishes rial per kg; stored x1000); qty, offered "
                  "and demand are tons; value_rial is the trade value in rial. Prices are "
                  "NULL for unsold offers (qty 0) and for rows in another unit or currency. "
-                 "product_id/is_benchmark come from the mapping rules; the dashboard uses "
-                 "rows with is_benchmark = 1, a product, qty > 0, price_avg > 0 and rial "
-                 "currency, weighted by qty. Negative report_pk values are generated keys.",
+                 "product_id/is_benchmark come from the mapping rules; settlement is IME's "
+                 "«نوع تسویه» text (نقدی = paid in cash; «نقدی / اعتباری» or «اعتباری» = "
+                 "credit allowed; NULL = empty at IME, old trades). The dashboard uses rows "
+                 "with is_benchmark = 1, a product, qty > 0, price_avg > 0 and rial currency, "
+                 "weighted by qty, and never averages cash and credit lots together: a "
+                 "product's figure uses its headline group (product.ime_settlement); a month "
+                 "where none of its benchmark lots has a settlement uses the unlabelled ones. "
+                 "Negative report_pk values are generated keys.",
     "codal_letter": "Codal monthly activity reports, one per tracing_no; jyear/jmonth is the "
                     "report month, period_end Jalali 'YYYY/MM/DD', publish_dt Jalali "
                     "'YYYY/MM/DD HH:MM:SS'; superseded_by points to the amending letter; "
@@ -428,14 +444,17 @@ TOOL_LIST: list[Tool] = [
          "Monthly or daily price series (same as /api/series/prices): x is the list of "
          "Jalali months (or trading days for grain=day); each series has key (product "
          "code), name_fa, data (price per ton, aligned with x, null where missing) and "
-         "volume (tons; ime and codal only). ime = volume-weighted benchmark trades; codal "
+         "volume (tons; ime and codal only). ime = volume-weighted benchmark trades of one "
+         "settlement group (settlement, default the product's headline group); ime entries "
+         "also carry settlement, settlement_fa, headline and breaks (where unlabelled old "
+         "history ends); codal "
          "= tracked companies' domestic sales amount / tons; bazaar/global = mean of "
          "observations, ex-VAT; global for a product with a chain series = that series' "
          "primary instrument, converted with the free dollar (derived). Codal has no daily "
          "grain (answers monthly). Includes the "
          "current, unfinished month.",
          _price_series, {"products": PRODUCTS, "source": SOURCE, "unit": UNIT, "grain": GRAIN,
-                         **MONTH_RANGE}),
+                         "settlement": SETTLEMENT, **MONTH_RANGE}),
     Tool("get_fx", "Free-market and NIMA dollar",
          "US dollar rate in rial (same as /api/fx): series free (free market), nima and "
          "gap_pct (free / nima - 1, in percent); monthly means or daily closes.",
@@ -535,7 +554,9 @@ TOOL_LIST: list[Tool] = [
          "largest by value, total count), the Codal letter and parsed rows, the daily dollar "
          "rates behind a monthly mean, manual price observations — or, for ratios and "
          "margins, the components each with its own reference to query again. kind=price: "
-         "product, source, ym or day; fx: fx (free/nima), ym or day; codal: ticker, ym, "
+         "product, source, ym or day, optional settlement (ime; the trades carry IME's "
+         "settlement text and other_group gives the other group's price); fx: fx "
+         "(free/nima), ym or day; codal: ticker, ym, "
          "optional product and market; ratio: product, source, ym and ref or b; margin: "
          "link, method, source, ym, optional metric; global: series, optional instrument, "
          "day (the imported file, row, revisions and attribution of one published global "
@@ -563,7 +584,9 @@ TOOL_LIST: list[Tool] = [
           "series": {"type": "string", "description": "Global series code (from "
                      "get_global_series; kind=global)."},
           "instrument": {"type": "integer", "description": "Instrument id (kind=global; "
-                         "default: the series' primary instrument)."}},
+                         "default: the series' primary instrument)."},
+          "settlement": _enum(m_provenance.PROV_SETTLEMENTS, "headline",
+                              SETTLEMENT_DOC + " (kind=price, source=ime)")},
          ("kind",)),
     Tool("get_global_series", "Global market series (Platts, Fastmarkets, World Bank, ...)",
          "Global benchmark series (same as /api/global/series): without code, every series "

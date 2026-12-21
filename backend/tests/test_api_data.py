@@ -24,7 +24,7 @@ def ok(c, path):
 def test_meta(c):
     m = ok(c, "/api/meta")
     assert set(m) == {"products", "links", "companies", "sources", "freshness", "months"}
-    assert set(m["products"][0]) == {"code", "name_fa", "stage", "sort_order"}
+    assert set(m["products"][0]) == {"code", "name_fa", "stage", "sort_order", "ime_settlement"}
     assert set(m["links"][0]) == {"code", "name_fa", "output", "inputs", "gas_m3", "elec_kwh"}
     assert set(m["links"][0]["inputs"][0]) == {"product", "tons_per_ton"}
     assert set(m["companies"][0]) == {"ticker", "name_fa", "profile"}
@@ -58,10 +58,14 @@ def test_overview(c, q):
                                "?products=rebar&source=bazaar"])
 def test_series_prices(c, q):
     r = ok(c, "/api/series/prices" + q)
-    assert set(r) == {"x", "unit", "grain", "series"}
+    ime = "source=ime" in q
+    assert set(r) == {"x", "unit", "grain", "series"} | ({"breaks"} if ime else set())
     for s in r["series"]:
         assert set(s) >= {"key", "name_fa", "data"}
         assert len(s["data"]) == len(r["x"]) == len(s["volume"])
+        if ime:
+            assert s["settlement"] in ("cash", "credit") and s["headline"] is True
+            assert s["settlement_fa"] and isinstance(s["breaks"], list)
 
 
 def test_fx(c):

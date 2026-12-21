@@ -263,7 +263,7 @@ def _covered(session: Session, group: str, g: date, since: datetime | None) -> b
 
 def _cmp_row(v: dict, row: int | None = None) -> dict:
     d = {k: v.get(k) for k in ("symbol", "goods_name", "producer", "contract_type", "qty",
-                               "price_avg", "offered")}
+                               "price_avg", "offered", "settlement")}
     if row is not None:
         d["row"] = row
     return d
@@ -272,7 +272,7 @@ def _cmp_row(v: dict, row: int | None = None) -> dict:
 def _db_row(t: ImeTrade) -> dict:
     return {"symbol": t.symbol, "goods_name": t.goods_name, "producer": t.producer,
             "contract_type": t.contract_type, "qty": t.qty, "price_avg": t.price_avg,
-            "offered": t.offered, "report_pk": t.report_pk,
+            "offered": t.offered, "settlement": t.settlement, "report_pk": t.report_pk,
             "origin": "file" if t.import_id is not None else "api"}
 
 
@@ -382,7 +382,8 @@ def _import_ime(s: Session, parsed: Parsed, res: _Result, file_name: str, sha: s
         msg = ("این روز پیش‌تر از سامانهٔ بورس کالا جمع‌آوری شده است" if origin == "api" else
                "این روز پیش‌تر از فایل دیگری وارد شده است")
         msg += ("؛ فایل فقط با داده‌های ذخیره‌شده مقایسه شد و چیزی وارد یا جایگزین نشد. برای "
-                "وارد کردن فایل دیگری برای این روز، اول بورس کالا را پاک‌سازی (reset) کنید.")
+                "وارد کردن فایل دیگری برای این روز، اول در «منابع داده» بورس کالا را با "
+                "«پشتیبان و پاک کردن» خالی کنید.")
         out["days"].append({"date": jd, "group": grp, "action": "compare", "origin": origin,
                             "rows": len(items), "message_fa": msg})
         out["compare"].append({"date": jd, "group": grp, "origin": origin,
@@ -392,8 +393,8 @@ def _import_ime(s: Session, parsed: Parsed, res: _Result, file_name: str, sha: s
                       f"in db {len(cmp['only_in_db'])}")
     if out["compare"]:
         out["warnings"].append("برای روزهایی که داده دارند چیزی وارد نشد؛ نتیجهٔ مقایسه در "
-                               "«compare» آمده است. برای جایگزینی، اول بورس کالا را پاک‌سازی "
-                               "(reset) کنید.")
+                               "بخش «مقایسه» آمده است. برای جایگزینی، اول در «منابع داده» بورس "
+                               "کالا را با «پشتیبان و پاک کردن» خالی کنید.")
     unmapped = 0
     by_product: dict[str, dict] = {}
     for row, ref, raw, vals in chain:
@@ -408,8 +409,9 @@ def _import_ime(s: Session, parsed: Parsed, res: _Result, file_name: str, sha: s
             bp["benchmark_tons"] += vals["qty"]
         res.preview({"row": row, "date": vals["jdate"], "symbol": vals["symbol"],
                      "goods_name": vals["goods_name"], "producer": vals["producer"],
-                     "contract_type": vals["contract_type"], "qty": vals["qty"],
-                     "price_avg": vals["price_avg"], "category": vals["category"],
+                     "contract_type": vals["contract_type"], "settlement": vals["settlement"],
+                     "qty": vals["qty"], "price_avg": vals["price_avg"],
+                     "category": vals["category"],
                      "product": id2code.get(pid), "is_benchmark": bool(bench),
                      "status": status_of.get(row)})
     if unmapped:

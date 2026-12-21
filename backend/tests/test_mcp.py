@@ -153,7 +153,9 @@ def test_tools_list():
     assert props["get_margins"]["unit"]["enum"] == list(UNITS)
     assert props["get_fx"]["grain"]["enum"] == list(GRAINS)
     assert set(props["get_price_series"]) == {"products", "source", "unit", "grain",
-                                              "from_month", "to_month"}
+                                              "from_month", "to_month", "settlement"}
+    assert props["get_price_series"]["settlement"]["enum"] == [
+        "headline", "cash", "credit", "split"]
     json.dumps(tl, allow_nan=False)
 
 
