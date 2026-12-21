@@ -393,3 +393,48 @@ in one file (with a `revision` column the highest revision wins).
 - `GET /api/admin/global/template` → an `.xlsx` template for the `generic` preset (columns `provider, symbol, bate, assess_date, value, currency, uom, basis, calc_type, note` + a Persian guide sheet listing the catalog).
 - `GET /api/admin/global/imports` → `[{"id", "file_name", "sha256", "preset", "provider", "imported_by", "imported_at", "inserted", "unchanged", "revised", "rejected"}]` (additive `kind`, `rows`, `skipped`, `status`, `source_url`, `evidence_file`).
 - `GET /api/admin/global/revisions?status=pending` (`pending`, `accepted` or `rejected`) → `[{"id", "series", "instrument", "date", "old_value", "new_value", "change_pct", "corrected", "import_id", "recorded_at"}]` (`instrument` = `{"id", "provider", "symbol", "bate", "calc_type"}`; additive `gdate`, `status`, `revision`, `decided_by`); `POST /api/admin/global/revisions/{id}/accept` and `/reject` → the revision (404 unknown id, 409 when already decided).
+
+## Data admin: sources, backup + reset, re-collect, own files; password
+
+The owner can see what each source holds, wipe it (always after a backup), fetch it again from the source, or fill it only from their own files. Role `editor` for everything under `/api/admin/data`. All texts the user sees are Persian.
+
+Sources: `ime` (ime_trade, its raw documents), `codal` (codal_letter, codal_fact, company_month, company_energy_month, company_input_month, codal state, raw documents), `fx` (fx_rate, raw), `global` (mkt_obs, mkt_import, raw `global`/`global_evidence`; the catalog mkt_series/instrument/spec_version is kept), `manual` (price_obs rows entered or uploaded by people, national_stat). Never touched by a reset: users, api_token, audit_log, product, company, mapping_rule, chain_link(+inputs), energy_tariff, official_ratio, the global catalog, settings.
+
+### Password
+- `POST /api/me/password` `{current, new}` → `{ok: true}`; 422 if `new` is shorter than 8 characters (`MIN_PASSWORD`), 403 if `current` is wrong. Writes an audit-log entry; other sessions of that user stay valid.
+- CLI on the server: `python -m orechain user passwd <name>` (asks twice; same rules; audit entry). Use it when nobody can log in.
+
+### `GET /api/admin/data/sources`
+→ `[{"source": "ime", "name_fa": "بورس کالا", "rows": 101846, "first": "1387/01/05", "last": "1405/09/18", "raw_files": 4120, "raw_bytes": 812345678, "last_run": {"collector": "ime", "status": "ok", "finished_at": "2026-12-18T15:31:02Z", "message": null}, "auto": true, "job": null}]`
+- `first`/`last` are Jalali dates of the data itself (trade date, letter period end, fx day, assessment date, observation date); null when empty.
+- `auto`: whether the scheduler collects this source automatically (`manual` is always `false`, and cannot be switched on).
+- `job`: the source's queued or running re-collect job (same object as in `/jobs`), or null.
+
+### `PUT /api/admin/data/sources/{source}` `{auto: bool}` → the source row
+Turns automatic collection on or off. The scheduler reads the switch before each run and skips a source that is off (logged as `skipped: off`). Stored in `<data>/settings.json` (no migration). `ORECHAIN_SCHED_JOBS` still decides which jobs exist at all.
+
+### `POST /api/admin/data/reset` `{source, confirm}` → `{ok: true, backup: "backups/20261221-103000-reset-ime", deleted: {"ime_trade": 101846, "raw_document": 4120}}`
+- `source` is one of the sources or `all`; `confirm` must equal `source` (the user types it), otherwise 422.
+- First makes a full backup (SQLite online backup of app.db plus the codal state file) into `<root>/backups/<stamp>-reset-<source>/`; if the backup fails nothing is deleted and the answer is 500 with the reason.
+- Then deletes that source's rows (listed above) and moves its raw files into the same backup folder (`raw/<source>/...`), so the wipe can be undone by restoring the backup.
+- Refused with 409 while a re-collect job for that source is queued or running.
+- Writes an audit-log entry with the counts. Metrics caches are invalidated.
+- CLI: `python -m orechain data reset --source ime|codal|fx|global|manual|all [--yes]` (asks for the typed source name without `--yes`).
+
+### Re-collect
+- `POST /api/admin/data/recollect` `{source, from?}` → the job. `source` is `ime`, `codal`, `fx` or `global`; `from` is a Jalali month (`1400/01`, default: the source's usual backfill start). 409 if a job for that source is already queued or running.
+- `GET /api/admin/data/jobs` → `[{"id": "ime-20261221-103500", "source": "ime", "from": "1400/01", "status": "queued|running|done|stopped|failed", "progress": {"done": 120, "total": 410, "unit": "window"}, "rows": 31234, "started_at": "...", "finished_at": null, "message": "…", "next_try_at": null}]` (newest first, last 20).
+- `POST /api/admin/data/jobs/{id}/cancel` → the job with status `stopped` (finishes the current request first).
+- A job only queues a request file in `<data>/jobs/`. The scheduler process runs it with the existing collectors and their rules: User-Agent `orechain-monitor/0.1`, at least 1 s between requests, no retry around a refusal. A 401/403/429/451 or a non-data answer stops the job with status `stopped` and the reason in `message`.
+- Codal keeps its 24-hour cool-down: a Codal job waits between rounds, `next_try_at` says when it continues, and `message` explains that a full Codal history takes days.
+- CLI: `python -m orechain data recollect --source ime|codal|fx|global [--from 1400/01]` (queues the same request) and `python -m orechain data jobs`.
+
+### Own files
+- `GET /api/admin/data/template?source=fx|codal` → `.xlsx` template (data sheet + Persian guide sheet), like the other templates.
+- `POST /api/admin/data/import?source=ime|fx|codal&dry_run=true` multipart `file` (`.xlsx` or `.csv`, at most 20 MB) → `{dry_run: true, file: {name, sha256, rows}, inserted, updated, unchanged, skipped, errors: [{row: 12, message_fa: "…"}], preview: [first 20 parsed rows], detected: {layout: "ime_trade_report", columns: {...}}}`. Default `dry_run=true`; apply with `dry_run=false`.
+  - Every file is kept in the raw store with its SHA-256; the same file again is a 409. Rows keep a reference to their file and row.
+  - `ime`: the trade-report Excel exported from ime.co.ir (one row per trade); columns are found by their Persian headers (کالا، تولیدکننده، نوع قرارداد، تالار، عرضه، تقاضا، حجم معامله، قیمت پایانی میانگین موزون، تاریخ معامله، …). Rows go through the same mapping rules and benchmark specs as collected trades. An unknown layout is a 422 that lists the columns found.
+  - `fx`: columns date (Jalali), free, nima (rial per USD).
+  - `codal`: columns company (ticker), month (Jalali `yyyy/mm`), product, market (`domestic`/`export`), tonnage, amount_rial, note. Stored as entered by the user (shown in provenance as manual with who and when).
+  - `manual` and `global` keep their existing uploads (`/api/admin/prices/upload`, `/api/admin/global/import`).
+- Provenance (`/api/provenance`) shows imported rows with evidence type `import_file` (file name, sha256, row, who, when).

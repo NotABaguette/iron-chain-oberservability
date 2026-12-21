@@ -34,6 +34,21 @@ Tags: `[n]` = source number. `‡` = a number or inference we derived (the sourc
 24. Every number carries a Jalali "as of" time and one-tap provenance. Stale or estimated data is marked with icon + text, not colour. [2,20,46]
 25. No alert at launch or for routine actions. Confirm only irreversible destructive actions, with specific labels («حذف حساب» / «انصراف»). Prefer undo or edit-until-lock. [21,50]
 
+## Calm screens (attention-friendly) — owner decision 2026-12-21
+
+The owner found the first mockups too dense ("as someone with ADHD, it's harder to focus"). These limits override any rule above that would put more on a screen. Every screen is checked against them (the Calm check board on the canvas, then the CI screenshots).
+
+1. **One idea per screen.** At most 1 large number, 1 sentence of ≤ 12 words under it, and 1 primary button.
+2. **Text budget.** ≤ 25 visible words before any tap (story cards ≤ 15). ≤ 3 blocks above the fold. Numbers count as words.
+3. **Details on demand.** Explanation, chart, components, tables and the source sit behind one quiet «جزئیات» or «چرا؟» row or a sheet. Never more than one level open at a time.
+4. **Today is a quest path.** A vertical path of 4–5 nodes: brief → 3 questions → weekly call → chest (the boss node only on Saturday). Each node is done / now / locked. One big «شروع» on the current node. Streak and level share one header line; XP shows only on the results screen.
+5. **No competing counters.** Missions are the path itself (no separate mission ring). Badges, records and the boss appear only when they happen.
+6. **Quiz.** The question is ≤ 14 words. Prefer 3 big answers (up / flat / down as arrows, or 3 options). Feedback is right/wrong plus one line; the explanation and chart open behind «توضیح». The timer is a thin ring; relaxed mode is the default for the placement test.
+7. **Lists.** Show the top 3 as big cards (title, score, one line) and «بیشتر» for the rest. No sparklines or tables in lists.
+8. **Type and space.** Body 19 pt (Dynamic Type still applies), line height 1.5, about 24 pt between blocks, generous margins. One accent colour plus the up/down colours. No decorative chips.
+9. **Motion and reward.** Gentle transitions only; at most one celebration per session (the chest or a level-up). Short sessions with a clear end screen.
+10. **Sources stay one tap away.** Every number still has its source, through «جزئیات» → «منبع», never shown inline.
+
 ## 1. Liquid Glass & materials
 - Glass is a functional layer floating above content. Never put it on cards, list rows or chart backgrounds; use standard materials or fills there. [1]
 - Exception: sliders and toggles take on glass while touched; the system does this automatically. [1,40]
