@@ -2,6 +2,7 @@
 jobs and own-file imports (temporary database; collectors run on mocked transports)."""
 from __future__ import annotations
 
+import re
 import csv
 import io
 import json
@@ -206,7 +207,7 @@ def test_reset_backs_up_and_keeps(env, tmp_settings, tmp_path):
     # points outside it, so the path is absolute
     backup = Path(out["backup"])
     assert out["ok"] is True and backup.parent == tmp_path / "backups"
-    assert backup.name.startswith("20261") and backup.name.endswith("-reset-ime")
+    assert re.fullmatch(r"\d{8}-\d{6}-reset-ime", backup.name)
     assert out["deleted"]["ime_trade"] == 2 and out["deleted"]["raw_document"] == 1
     assert (backup / "app.db").is_file() and (backup / "manifest.json").is_file()
     moved = list((backup / "raw" / "ime").rglob("*.gz"))
