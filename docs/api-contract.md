@@ -73,6 +73,23 @@ Shared between the backend API and the frontend. Change it here first, then in c
 - `GET /api/fx?grain=month&from=&to=` →
   `{"x": [...], "series": [{"key": "free", "name_fa": "دلار آزاد", "data": [...]}, {"key": "nima", ...}, {"key": "gap_pct", "name_fa": "فاصله آزاد و نیما (٪)", "data": [...]}]}`
 
+### IME settlement split: cash-paid and credit-allowed lots are never averaged together
+
+Owner decision, 2026-12-21: "cash payment and credit payment, separate everything". The IME field «نوع تسویه» (`Tasvieh`) says how a lot may be paid; credit-allowed lots price higher (since 1400, monthly median: billet +2.7 %, rebar +2.0 %, galvanized +4.8 %).
+
+- **Two groups**, for every IME product:
+  - `cash` «پرداخت نقدی»: `Tasvieh` = «نقدی».
+  - `credit` «با امکان پرداخت اعتباری»: `Tasvieh` = «نقدی / اعتباری» or «اعتباری». The report does not say how each buyer paid, so the label says "allowed", not "paid".
+  - `unknown` «نامشخص»: the field is empty (old trades). Shown as its own group, never merged into a labelled one within a month.
+- This is separate from the contract type (نقدی / سلف / نسیه), which the benchmark specs already fix.
+- **One headline group per product**, fixed in the seeds and never switched by the data: `cash` when cash-paid benchmark lots traded in at least 95 % of the product's benchmark months since 1400, else the group that covers more months. Every single-number use (overview, ratios, margins, opportunities, game targets, MCP) takes the headline group. A month without headline lots is empty; it is not filled from the other group.
+- **Unlabelled history:** a month in which none of the product's benchmark lots has a label uses the unlabelled lots as its headline, and the series marks the break.
+- `GET /api/series/prices` with `source=ime` takes `settlement=headline|cash|credit|split` (default `headline`; other sources ignore it).
+  - Every ime series entry gains `settlement` (`cash|credit|unknown`), `settlement_fa` and `headline: bool`; `breaks: [{"x": "1398/05", "reason_fa": "…"}]` marks where unlabelled history ends.
+  - `split` returns up to three entries per product with keys `billet:cash`, `billet:credit`, `billet:unknown`.
+- `GET /api/meta` products gain `ime_settlement` (`cash|credit`).
+- `GET /api/provenance?kind=price&source=ime` takes the same `settlement` (default headline). Its rows gain `settlement` (IME's own text), the method line names the group and the contract types really used, and `other_group: {settlement, settlement_fa, price, qty_total, count}` gives the other group for the same period, or null.
+
 ## Ratios
 
 - `GET /api/ratios/ref?source=ime&ref=codal_domestic&products=&from=&to=` →
