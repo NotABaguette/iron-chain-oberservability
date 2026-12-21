@@ -51,6 +51,21 @@ Two rounds of feedback set the range. Round 1 was too dense ("as someone with AD
 11. **Sources stay one tap away.** Every data block carries "time · source" in caption size and opens the source sheet.
 12. **Figures.** Proportional Persian digits for single numbers; tabular only in columns that need alignment.
 
+### What the decision clues are worth (checked 2026-12-22)
+
+Test: for every week from 1400/01 to 1405/09 with cash-paid benchmark trades, the clue as known at the week's end against the next week's average price. Up or down means more than 2 %.
+
+| Clue | Billet: next week up (usual 30 %) | Rebar: next week up (usual 27 %) | Use |
+|---|---|---|---|
+| Trend up / down (7 and 30 days, ±1 %) | 42 % / 23 % | 36 % / 18 % | counts |
+| Demand ÷ offered ≥ 1.5 / < 1 | 34 % / 17 % | 37 % / 23 % | counts; for billet mainly as a warning |
+| Cheap / expensive in the chain (±2 % of the 24-month median) | 27 % / 35 % | 50 % / 23 % | counts for rebar only (36 cheap weeks, all since 1402/10) |
+| 5 % below / above the Fakhouz Codal rate | 18 % / 36 % | 18 % / 30 % | does not predict: show as information, never count |
+
+- Sum of all four clues, rebar: ≥ +2 → up 41 %, ≤ −2 → up 15 %. For billet the sum separates poorly, so the balance must be per product, over the clues that count for it.
+- "Flat" is the most common result (billet 56 %, rebar 61 %), so «صبر کن» is a real choice, not a fallback.
+- The clue row shows its own record («بعد از این نشانه: ۴۲٪ بالا رفت؛ معمول ۳۰٪») with the number of weeks, instead of only a verdict. The server computes these from history and publishes a clue as counting only if it beats the usual rate in both halves of the history; the thresholds above were chosen on the same data, so the edge is weak evidence, not a promise.
+
 ### Alloy in this app (Persian, RTL, iOS)
 - **Themes:** Paper (light) and Graphite (dark), following the system setting. Tokens: `surface-0` page, `surface-1` cards and sheets, `surface-2` insets; `line` card edges (decorative), `line-strong` control borders and chart axes; `ink`, `ink-muted`; `accent` (calm teal) once per screen; `on-accent`, `accent-soft`; `rise` ▲+, `fall` ▼−, `warn` (stale data); `ai`/`ai-soft` only for text a model wrote (none today); `focus` only for focus rings.
 - **Surfaces:** flat cards, 1 px `line` edge, `radius-lg` 16, padding 16 on phone; no gradients or decorative colour; `shadow-raised` only for the one floating element (the system tab bar keeps its own platform material). At most 3 colours besides neutrals on a screen; never colour alone.
