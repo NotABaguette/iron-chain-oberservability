@@ -224,7 +224,9 @@ def test_usd_unit_keeps_fallback(world):
     assert link(r, "dri_to_billet")["fallback"][0]["source"] == "bazaar"
 
 
-def test_manual_price_write_invalidates_fallback(app_db):  # noqa: F811
+def test_manual_price_write_invalidates_fallback(app_db, monkeypatch):  # noqa: F811
+    # the overview shows the last ended month, so pin the day the fixture is written for
+    monkeypatch.setenv("ORECHAIN_NOW", f"{TODAY.isoformat()}T12:00:00+03:30")
     from fastapi.testclient import TestClient
 
     from orechain.api.app import create_app
