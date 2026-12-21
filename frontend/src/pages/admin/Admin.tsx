@@ -11,6 +11,7 @@ import { CARRIER_LABEL, CARRIER_UNIT, faDigits, jDate, num, pct, ROLE_LABEL, ria
 import { useMonths } from '../../lib/meta';
 import { globalSearch } from '../../lib/params';
 import { ManualPrices, MappingQueue, NationalStats } from './AdminData';
+import { DataSources } from './DataSources';
 import { MutationMsg, useProductOptions } from './shared';
 
 export default function Admin() {
@@ -36,6 +37,7 @@ export default function Admin() {
         <Route path="ratios" element={<OfficialRatios />} />
         <Route path="prices" element={<ManualPrices />} />
         <Route path="runs" element={<Runs />} />
+        <Route path="data" element={<DataSources />} />
         <Route path="users" element={<Users />} />
         <Route path="*" element={<Navigate to="mapping" replace />} />
       </Routes>

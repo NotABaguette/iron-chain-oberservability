@@ -138,3 +138,57 @@ export const PARSE_STATUS_LABEL: Record<string, string> = {
 };
 export const STATUS_LABEL: Record<string, string> = { ok: 'به‌روز', stale: 'عقب‌افتاده', empty: 'بدون داده', failed: 'ناموفق', running: 'در حال اجرا', draft: 'پیش‌نویس', approved: 'تأییدشده' };
 export const ROLE_LABEL: Record<string, string> = { editor: 'ویرایشگر', viewer: 'بیننده' };
+
+// ---- timestamps, sizes, server prose (data quality, provenance, data admin)
+const DT_FA = new Intl.DateTimeFormat('fa-IR-u-ca-persian', { year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Tehran' });
+
+/** ISO time (UTC) → Jalali date and time in Tehran, e.g. «۳۰ آذر ۱۴۰۵، ۱۷:۲۵». */
+export function isoJ(iso: string | null | undefined): string {
+  if (!iso) return DASH;
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? iso : DT_FA.format(d);
+}
+
+/** How long before `now` (both ISO): «۳ ساعت پیش», «۵ روز پیش». */
+export function ago(iso: string | null | undefined, now?: string | number | Date): string {
+  if (!iso) return DASH;
+  const t = new Date(iso).getTime();
+  const n = now == null ? Date.now() : new Date(now).getTime();
+  if (Number.isNaN(t) || Number.isNaN(n)) return DASH;
+  const future = t > n;
+  const tail = future ? 'دیگر' : 'پیش';
+  const min = Math.round(Math.abs(n - t) / 60_000);
+  if (min < 2) return future ? 'چند لحظه دیگر' : 'همین حالا';
+  if (min < 60) return `${NF0.format(min)} دقیقه ${tail}`;
+  const h = Math.round(min / 60);
+  if (h < 48) return `${NF0.format(h)} ساعت ${tail}`;
+  return `${NF0.format(Math.round(h / 24))} روز ${tail}`;
+}
+
+/** File size: «۷۷۵ مگابایت». */
+export function bytes(n: Num | undefined): string {
+  if (n == null || !Number.isFinite(n)) return DASH;
+  const units = ['بایت', 'کیلوبایت', 'مگابایت', 'گیگابایت'];
+  let v = n;
+  let i = 0;
+  while (v >= 1024 && i < units.length - 1) {
+    v /= 1024;
+    i++;
+  }
+  return `${i === 0 || v >= 100 ? NF0.format(v) : NF01.format(v)} ${units[i]}`;
+}
+
+/**
+ * Persian digits in a sentence written by the server (which uses Latin digits in JSON). Text with
+ * no Persian letters (an English error from a remote site, a file name) is left as it is.
+ */
+export function faText(s: string | null | undefined): string {
+  if (!s) return '';
+  return /[\u0600-\u06FF]/.test(s) ? faDigits(s) : s;
+}
+
+/** Health of a source or check: always an icon and a word, never colour alone. */
+export const HEALTH_LABEL: Record<string, string> = { ok: 'سالم', warn: 'هشدار', fail: 'خطا', empty: 'بدون داده', skipped: 'انجام نشد' };
+export const HEALTH_ICON: Record<string, string> = { ok: '✓', warn: '⚠', fail: '✕', empty: '○', skipped: '–' };
+export const HEALTH_BADGE: Record<string, string> = { ok: 'good', warn: 'warn', fail: 'bad', empty: '', skipped: '' };
+export const JOB_STATUS_LABEL: Record<string, string> = { queued: 'در صف', running: 'در حال اجرا', done: 'پایان یافت', stopped: 'متوقف شد', failed: 'ناموفق' };

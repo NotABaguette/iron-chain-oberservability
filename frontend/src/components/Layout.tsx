@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { NavLink, Outlet, useSearchParams } from 'react-router-dom';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { logout, USE_MOCK } from '../api/client';
@@ -6,6 +6,8 @@ import type { Me } from '../api/types';
 import { ROLE_LABEL } from '../fa';
 import { globalSearch } from '../lib/params';
 import { FreshnessStrip } from './Freshness';
+import { PasswordDialog } from './PasswordDialog';
+import { ProvenanceProvider } from './Provenance';
 
 const MAIN_NAV = [
   { to: '/', label: 'نمای زنجیره', end: true },
@@ -15,6 +17,8 @@ const MAIN_NAV = [
   { to: '/margins', label: 'حاشیه سود' },
   { to: '/balance', label: 'تولید و مصرف' },
   { to: '/codal', label: 'کدال' },
+  { to: '/global', label: 'قیمت‌های جهانی' },
+  { to: '/quality', label: 'کیفیت داده' },
 ];
 
 export const ADMIN_NAV = [
@@ -25,6 +29,7 @@ export const ADMIN_NAV = [
   { to: '/admin/ratios', label: 'نسبت‌های رسمی' },
   { to: '/admin/prices', label: 'قیمت‌های دستی' },
   { to: '/admin/runs', label: 'اجرای جمع‌آورها' },
+  { to: '/admin/data', label: 'داده‌ها و منابع' },
   { to: '/admin/users', label: 'کاربران' },
 ];
 
@@ -32,6 +37,7 @@ export function Layout({ me }: { me: Me }) {
   const [sp] = useSearchParams();
   const search = globalSearch(sp);
   const qc = useQueryClient();
+  const [pw, setPw] = useState(false);
   const out = useMutation({
     mutationFn: logout,
     onSettled: () => {
@@ -78,14 +84,20 @@ export function Layout({ me }: { me: Me }) {
         <div className="user-chip">
           <span>{me.username}</span>
           <span className="role-badge">{ROLE_LABEL[me.role] ?? me.role}</span>
+          <button className="btn small" type="button" onClick={() => setPw(true)} aria-haspopup="dialog">
+            تغییر رمز
+          </button>
           <button className="btn small" onClick={() => out.mutate()} disabled={out.isPending}>
             خروج
           </button>
         </div>
       </header>
       <main className="main" id="main">
-        <Outlet />
+        <ProvenanceProvider>
+          <Outlet />
+        </ProvenanceProvider>
       </main>
+      <PasswordDialog open={pw} onClose={() => setPw(false)} />
     </div>
   );
 }

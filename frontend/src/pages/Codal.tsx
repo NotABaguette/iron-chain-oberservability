@@ -9,6 +9,7 @@ import { Legend } from '../components/ChartBits';
 import { GlobalControls, ScaleControl, SelectField, spanMonths, useScale, type ScaleMode } from '../components/Controls';
 import { DataTable } from '../components/DataTable';
 import { Page } from '../components/Layout';
+import { KHUZESTAN, periodOptions, ProvButton, type ProvTarget } from '../components/Provenance';
 import { Empty, Q } from '../components/States';
 import {
   CARRIER_LABEL,
@@ -27,7 +28,7 @@ import {
   tons,
   usd,
 } from '../fa';
-import { keep, useMeta } from '../lib/meta';
+import { keep, useMeta, useProductNames } from '../lib/meta';
 import { useGlobalParams, useLocalParam } from '../lib/params';
 
 /** Codal links should be absolute; guard against site-relative ones so they never open inside this app. */
@@ -98,9 +99,21 @@ function BilletBody({ d, unit, scale }: { d: CodalBilletResponse; unit: string; 
       }),
     [d, unit, theme, scale], // eslint-disable-line react-hooks/exhaustive-deps
   );
+  const rates = (k: string) => d.rows.map((r) => (k === 'export' ? r.export_rate : k === 'blend' ? r.blend_rate : r.domestic_rate));
+  const prov: ProvTarget = {
+    label: 'نرخ شمش فولاد خوزستان',
+    dims: [
+      { key: 'market', label: 'بازار', options: lines.filter((l) => rates(l.key).some((v) => v != null)).map((l) => ({ value: l.key, label: l.name })) },
+      { key: 'ym', label: 'ماه', options: (v) => periodOptions(d.rows.map((r) => r.ym), rates(v.market)) },
+    ],
+    build: (v) => (v.market && v.ym ? { kind: 'codal', ticker: KHUZESTAN, product: 'billet', market: v.market, ym: v.ym } : null),
+  };
   return (
     <>
-      <Legend items={lines.map((l, i) => ({ key: l.key, name: l.name, color: theme.series[i] }))} />
+      <div className="legend-row">
+        <Legend items={lines.map((l, i) => ({ key: l.key, name: l.name, color: theme.series[i] }))} />
+        <ProvButton target={prov} />
+      </div>
       <EChart option={option} height={300} label="نمودار نرخ شمش فولاد خوزستان" />
       {noExport > 0 && <p className="note">در {num(noExport)} ماه فروش صادراتی گزارش نشده است؛ خط صادراتی در آن ماه‌ها خالی است و میانگین وزنی همان نرخ داخلی است.</p>}
       <DataTable
@@ -176,6 +189,22 @@ function CompanyBody({ d }: { d: CodalCompanyResponse }) {
   const slots = useStableSlots(shown.map(keyOf));
   const color = (k: string) => theme.series[(slots[k] ?? 0) % 8];
   const label = (p: CodalCompanyResponse['products'][number]) => `${p.raw_name} (${MARKET_LABEL[p.market] ?? p.market})`;
+  const names = useProductNames();
+  // One «منبع» for the month's tables: the company's total sales, or one mapped product and market.
+  const provOptions = [
+    ...(d.products.some((p) => p.amount[i] != null) ? [{ value: '', label: 'جمع فروش' }] : []),
+    ...[...new Map(d.products.filter((p) => p.product && p.rate[i] != null).map((p) => [`${p.product}|${p.market}`, `${names(p.product!)} — ${MARKET_LABEL[p.market] ?? p.market}`])).entries()].map(([value, l]) => ({ value, label: l })),
+  ];
+  const prov: ProvTarget | null = provOptions.length
+    ? {
+        label: `${d.name_fa} — ${jDate(ym)}`,
+        dims: [{ key: 'what', label: 'کدام عدد', options: provOptions }],
+        build: (v) => {
+          const [product, market] = (v.what ?? '').split('|');
+          return { kind: 'codal', ticker: d.ticker, ym, ...(product ? { product, market } : {}) };
+        },
+      }
+    : null;
   const option = useMemo(
     () =>
       lineOption({
@@ -197,6 +226,7 @@ function CompanyBody({ d }: { d: CodalCompanyResponse }) {
       <div className="controls" style={{ marginTop: 10 }}>
         <SelectField label="ماه جدول‌ها" value={ym} options={[...d.x].reverse().map((m) => ({ value: m, label: jDate(m) }))} onChange={setYm} />
         <span className="small muted">مبالغ به میلیون ریال · برق به مگاوات‌ساعت، گاز و آب به مترمکعب</span>
+        <ProvButton target={prov} />
       </div>
       <div className="grid-2">
         <div>

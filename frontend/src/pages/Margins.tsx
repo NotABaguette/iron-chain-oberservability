@@ -11,6 +11,7 @@ import { GlobalControls } from '../components/Controls';
 import { DataTable } from '../components/DataTable';
 import { FallbackNote } from '../components/Fallback';
 import { Page } from '../components/Layout';
+import { periodOptions, ProvButton, type ProvTarget } from '../components/Provenance';
 import { Empty, Q } from '../components/States';
 import { jDate, METHOD_LABEL, money, moneyUnit, num, pct, ratioNum, toPlot } from '../fa';
 import { keep, useMeta, useProductNames } from '../lib/meta';
@@ -88,6 +89,20 @@ function useGapReasons(d: MarginsResponse, source: string, from?: string, to?: s
   };
 }
 
+/** «منبع» of one link: which of its three numbers, and which month. */
+function marginTarget(l: MarginLinkSeries, d: MarginsResponse, source: string): ProvTarget | null {
+  const parts = [...PARTS].reverse().filter((p) => l[p.key].some((v) => v != null));
+  if (!parts.length) return null;
+  return {
+    label: `حلقهٔ ${l.name_fa}`,
+    dims: [
+      { key: 'metric', label: 'کدام عدد', options: parts.map((p) => ({ value: p.key, label: p.label })) },
+      { key: 'ym', label: 'ماه', options: (v) => periodOptions(d.x, l[(v.metric || 'margin') as (typeof PARTS)[number]['key']]) },
+    ],
+    build: (v) => (v.ym ? { kind: 'margin', link: l.code, method: d.method, source, ym: v.ym, metric: v.metric } : null),
+  };
+}
+
 function MarginsBody({ d, source, from, to }: { d: MarginsResponse; source: string; from?: string; to?: string }) {
   const theme = useChartTheme();
   const gapReason = useGapReasons(d, source, from, to);
@@ -132,6 +147,8 @@ function MarginsBody({ d, source, from, to }: { d: MarginsResponse; source: stri
           <div className="panel-head">
             <h2>{selected.name_fa}</h2>
             <span className="unit">{moneyUnit(unit)}</span>
+            <span className="spacer" />
+            <ProvButton target={marginTarget(selected, d, source)} />
           </div>
           <FallbackNote fb={selected.fallback} chosen={source} />
           <Legend items={legend} />
@@ -179,6 +196,7 @@ function SmallMultiple({ l, d, selected, onSelect, gap, source }: { l: MarginLin
             آخرین حاشیه: <span className={`num ${(l.margin[lastI] ?? 0) < 0 ? 'down' : ''}`}>{money(l.margin[lastI], d.unit)}</span> ({pct(l.margin_pct[lastI])})
           </span>
         )}
+        {!noData && <ProvButton target={marginTarget(l, d, source)} />}
       </div>
       {noData ? (
         <Empty title="اختلاف قیمت قابل محاسبه نیست" hint={gap} />

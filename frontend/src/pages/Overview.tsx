@@ -2,11 +2,12 @@ import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'reac
 import { Link, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { getOverview } from '../api/client';
-import type { EnergyMethod, Overview as OverviewData, OverviewLink, OverviewNode, Product } from '../api/types';
+import type { EnergyMethod, Overview as OverviewData, OverviewLink, OverviewNode, Product, ProvRef } from '../api/types';
 import { GlobalControls } from '../components/Controls';
 import { DataTable } from '../components/DataTable';
 import { FallbackNote, MissingText, useFallbackText } from '../components/Fallback';
 import { Page } from '../components/Layout';
+import { KHUZESTAN, ProvButton, provFixed, type ProvTarget } from '../components/Provenance';
 import { Empty, Q } from '../components/States';
 import { DASH, jDate, money, moneyUnit, moneyWithUnit, pct, pctFrac, rial } from '../fa';
 import { keep, useMeta } from '../lib/meta';
@@ -79,6 +80,37 @@ function officialText(o: OverviewNode['official']): string | null {
   return null;
 }
 
+/** Provenance of the reference billet chosen in the controls. */
+function refTarget(d: OverviewData): ProvTarget | null {
+  const ym = d.ref.ym ?? d.ym;
+  if (!ym || d.ref.value == null) return null;
+  const ref: ProvRef =
+    d.ref.code === 'ime_billet'
+      ? { kind: 'price', product: 'billet', source: 'ime', ym }
+      : { kind: 'codal', ticker: KHUZESTAN, product: 'billet', market: d.ref.code.replace('codal_', ''), ym };
+  return provFixed(d.ref.name_fa, ref);
+}
+
+function fxTarget(d: OverviewData): ProvTarget | null {
+  const date = d.fx.date;
+  if (!date) return null;
+  const period = date.length > 7 ? { day: date } : { ym: date };
+  return {
+    label: 'دلار',
+    dims: [
+      {
+        key: 'fx',
+        label: 'نرخ',
+        options: [
+          ...(d.fx.free != null ? [{ value: 'free', label: 'دلار آزاد' }] : []),
+          ...(d.fx.nima != null ? [{ value: 'nima', label: 'نیما' }] : []),
+        ],
+      },
+    ],
+    build: (v) => (v.fx ? { kind: 'fx', fx: v.fx, ...period } : null),
+  };
+}
+
 function OverviewBody({ d, method, source }: { d: OverviewData; method: EnergyMethod; source: string }) {
   const meta = useMeta();
   const unit = d.unit;
@@ -100,6 +132,7 @@ function OverviewBody({ d, method, source }: { d: OverviewData; method: EnergyMe
             {d.ref.ym && d.ref.ym !== d.ym && <span className="small muted"> ({jDate(d.ref.ym)})</span>}
           </div>
         </div>
+        <ProvButton target={refTarget(d)} className="inline" />
         <div>
           <div className="small muted">دلار آزاد ({jDate(d.fx.date)})</div>
           <div style={{ fontWeight: 600 }}>{d.fx.free == null ? DASH : `${rial(d.fx.free)} ریال`}</div>
@@ -108,6 +141,7 @@ function OverviewBody({ d, method, source }: { d: OverviewData; method: EnergyMe
           <div className="small muted">نیما</div>
           <div style={{ fontWeight: 600 }}>{d.fx.nima == null ? DASH : `${rial(d.fx.nima)} ریال`}</div>
         </div>
+        <ProvButton target={fxTarget(d)} className="inline" />
       </div>
       {outside.length > 0 && (
         <div className="panel" role="status">
@@ -136,7 +170,7 @@ function OverviewBody({ d, method, source }: { d: OverviewData; method: EnergyMe
           <h2>حلقه‌های زنجیره</h2>
           <span className="unit">{moneyUnit(unit)}</span>
         </div>
-        <LinksTable d={d} byCode={byCode} method={method} />
+        <LinksTable d={d} byCode={byCode} method={method} source={source} />
       </div>
     </>
   );
@@ -342,6 +376,7 @@ function ChainFlow({ d, products, byCode, method, source }: { d: OverviewData; p
           n={n}
           unit={d.unit}
           baseYm={d.ym}
+          source={source}
           isRef={code === 'billet'}
           weekLabel={source === 'ime' ? 'هفته اخیر' : source === 'codal' ? 'هفته اخیر (بورس)' : 'هفته اخیر'}
           refName={d.ref.name_fa}
@@ -452,10 +487,12 @@ function NodeCard({
   band,
   weekLabel,
   setEl,
+  source,
 }: {
   n: OverviewNode;
   unit: string;
   baseYm: string | null;
+  source: string;
   isRef: boolean;
   refName: string;
   band: BandCheck | null;
@@ -471,11 +508,14 @@ function NodeCard({
     s.set('products', n.product);
     navigate(`/prices?${s.toString()}`);
   };
+  const ym = n.price_ym ?? baseYm;
+  const prov = n.price != null && ym ? provFixed(`قیمت ${n.name_fa}`, { kind: 'price', product: n.product, source, ym }) : null;
   return (
+    <div className="node-wrap">
     <button
       ref={setEl}
       type="button"
-      className={`node${isRef ? ' ref' : ''}${n.price == null ? ' empty' : ''}${out ? ' out' : ''}`}
+      className={`node${isRef ? ' ref' : ''}${n.price == null ? ' empty' : ''}${out ? ' out' : ''}${prov ? ' has-prov' : ''}`}
       onClick={go}
       aria-label={`${n.name_fa}: ${n.price == null ? 'بدون قیمت' : moneyWithUnit(n.price, unit)}${out ? ' — بیرون از نسبت رسمی' : ''} — نمایش نمودار قیمت`}
     >
@@ -520,10 +560,12 @@ function NodeCard({
         </div>
       )}
     </button>
+    <ProvButton target={prov} className="on-node" />
+    </div>
   );
 }
 
-function LinksTable({ d, byCode, method }: { d: OverviewData; byCode: Map<string, OverviewNode>; method: EnergyMethod }) {
+function LinksTable({ d, byCode, method, source }: { d: OverviewData; byCode: Map<string, OverviewNode>; method: EnergyMethod; source: string }) {
   const meta = useMeta();
   const fbText = useFallbackText();
   const name = (c: string) => meta.data?.products.find((p) => p.code === c)?.name_fa ?? c;
@@ -568,6 +610,33 @@ function LinksTable({ d, byCode, method }: { d: OverviewData; byCode: Map<string
           },
           csv: (l) => [l.spread == null && l.missing?.length ? `missing: ${l.missing.join(' ')}` : '', l.spread == null ? '' : (l.fallback ?? []).map((f) => `${f.product}<-${f.source}`).join(' ')].filter(Boolean).join('; '),
           csvLabel: 'note',
+        },
+        {
+          key: 'prov',
+          label: 'منبع',
+          stickyEnd: true,
+          render: (l) =>
+            l.spread != null && l.ym ? (
+              <ProvButton
+                target={{
+                  label: `حلقهٔ ${l.name_fa}`,
+                  dims: [
+                    {
+                      key: 'metric',
+                      label: 'کدام عدد',
+                      options: [
+                        { value: 'margin', label: 'حاشیه پس از انرژی' },
+                        { value: 'spread', label: 'اختلاف قیمت' },
+                        { value: 'energy', label: 'هزینه انرژی' },
+                      ].filter((o) => o.value !== 'margin' || l.margin != null),
+                    },
+                  ],
+                  build: (v) => ({ kind: 'margin', link: l.code, method, source, ym: l.ym!, metric: v.metric }),
+                }}
+              />
+            ) : (
+              ''
+            ),
         },
       ]}
     />

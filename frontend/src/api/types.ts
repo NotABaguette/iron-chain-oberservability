@@ -398,3 +398,416 @@ export interface UserUpdate {
   active: boolean;
   password?: string;
 }
+
+// ---- Password (contract: «Data admin … password»)
+export interface PasswordChange {
+  current: string;
+  new: string;
+}
+
+// ---- Data quality (contract: «Mobile: data quality, provenance, opportunities, game»)
+/** `ok` / `warn` / `fail`, `empty` for a source without data; `skipped` for an audit check. Unknown values are shown as text. */
+export type QualityStatus = 'ok' | 'warn' | 'fail' | 'empty' | 'skipped';
+export interface QualityRun {
+  at: string | null; // ISO, UTC
+  status: string;
+  rows: number;
+  collector?: string;
+  window?: string;
+}
+export interface QualityIssue {
+  level: string; // warn | fail
+  code: string; // stale, gap, outlier, parser_drift, refetch_diff, rate_mismatch, identity, unmapped, thin, cooldown, format, run_failed
+  message_fa: string;
+  detail: Record<string, unknown>;
+}
+export interface QualitySource {
+  source: string;
+  name_fa: string;
+  status: string;
+  last_date: string | null;
+  last_run: QualityRun | null;
+  last_success?: QualityRun | null;
+  summary_fa: string;
+  issues: QualityIssue[];
+  threshold_days?: number;
+}
+export interface CompletenessRow {
+  source: string;
+  key: string;
+  name_fa: string;
+  first: string | null;
+  last: string | null;
+  expected: number;
+  present: number;
+  pct: Num;
+  /** At most 24 months, most recent first. */
+  missing: string[];
+  missing_count?: number;
+  unit?: 'month' | 'day' | string;
+  active?: boolean;
+}
+export interface CodalBackfillRow {
+  ticker: string;
+  name_fa: string;
+  first: string | null;
+  expected: number;
+  resolved: number;
+  queued: number;
+  failed: number;
+  needs_review: number;
+  identity: string; // confirmed | mismatch | unknown
+  codal_name: string | null;
+  tracked?: boolean;
+  letters?: number;
+  deferred?: number;
+  last?: string | null;
+}
+export interface AuditCheck {
+  source: string;
+  check: string;
+  status: string; // ok | warn | fail | skipped
+  message_fa: string;
+  counts: Record<string, unknown>;
+  samples: Record<string, unknown>[];
+  reason?: string;
+}
+export interface Audit {
+  run_at: string;
+  refetch: number;
+  checks: AuditCheck[];
+}
+export interface Quality {
+  generated_at: string;
+  overall: string;
+  today?: string;
+  sources: QualitySource[];
+  completeness: CompletenessRow[];
+  codal_backfill: CodalBackfillRow[];
+  audit: Audit | null;
+}
+
+// ---- Provenance
+export type ProvKind = 'price' | 'fx' | 'codal' | 'ratio' | 'margin' | 'global';
+/** Points at the evidence behind one number; its fields are the query parameters of /api/provenance. */
+export interface ProvRef {
+  kind: ProvKind | string;
+  product?: string;
+  source?: string;
+  ym?: string;
+  day?: string;
+  fx?: string;
+  ticker?: string;
+  market?: string;
+  ref?: string;
+  b?: string;
+  source_b?: string;
+  link?: string;
+  method?: string;
+  metric?: string;
+  series?: string;
+  instrument?: number | string;
+}
+export interface ProvComponent {
+  label_fa: string;
+  value: Num;
+  unit: string;
+  ref: ProvRef | null;
+  role?: string;
+  tons_per_ton?: number;
+  detail?: Record<string, Num>;
+}
+export interface ProvLink {
+  label_fa: string;
+  url: string | null;
+}
+export interface ImeTradeRow {
+  date: string;
+  symbol: string | null;
+  goods_name: string | null;
+  producer: string | null;
+  contract_type: string | null;
+  qty: Num;
+  price: Num;
+  value_rial: Num;
+}
+export interface CodalEvidenceRow {
+  raw_name: string;
+  product: string | null;
+  market: string;
+  sales_qty: Num;
+  amount: Num;
+  rate: Num;
+  check_note: string | null;
+  ticker?: string;
+}
+export interface ManualEvidenceRow {
+  date: string;
+  value: Num;
+  currency: string | null;
+  basis: string | null;
+  location: string | null;
+  note: string | null;
+  price?: Num;
+}
+export interface GlobalEvidenceRow {
+  date: string;
+  value: Num;
+  currency: string | null;
+  fx_rate: Num;
+  fx_basis: string;
+  rial: Num;
+  used: boolean;
+  corrected: boolean;
+  file_name: string | null;
+  import_id: number | null;
+  row_ref: string | null;
+}
+export interface ImportFileRevision {
+  value: Num;
+  recorded_at: string | null;
+  status: string;
+  import_id: number | null;
+  revision?: number;
+  corrected?: boolean;
+  decided_by?: string | null;
+}
+export type ProvEvidence =
+  | { type: 'ime_trades'; count: number; shown: number; qty_total: Num; rows: ImeTradeRow[] }
+  | { type: 'codal_letter'; tracing_no: number | null; title: string | null; publish_dt: string | null; url: string | null; is_amendment: boolean; rows: CodalEvidenceRow[] }
+  | { type: 'fx_days'; rows: { date: string; value: Num }[] }
+  | { type: 'manual'; rows: ManualEvidenceRow[]; entries?: { username: string | null; action: string; at: string | null; detail: string | null }[] }
+  | { type: 'global_series'; series: string; instrument: number; symbol: string; provider: string; bate: string; unit: string; attribution: string | null; derived: boolean; count: number; rows: GlobalEvidenceRow[] }
+  | {
+      type: 'import_file';
+      file_name: string | null;
+      sha256: string | null;
+      preset: string | null;
+      imported_by: string | null;
+      imported_at: string | null;
+      row_ref: string | number | null;
+      revisions?: ImportFileRevision[];
+      evidence_file?: { name: string | null; sha256: string | null } | null;
+      kind?: string | null;
+      source_url?: string | null;
+      import_id?: number | null;
+      /** Own-file imports of /api/admin/data/import (row number in the file). */
+      row?: number | null;
+      source?: string | null;
+    }
+  | { type: 'computed'; rows: unknown[] };
+export interface Provenance {
+  kind: string;
+  title_fa: string;
+  value: Num;
+  unit: string;
+  method_fa: string;
+  source: { code: string; name_fa: string; url: string | null };
+  period: { ym: string | null; from: string | null; to: string | null; day: string | null };
+  updated_at: string | null;
+  evidence: ProvEvidence | { type: string; [k: string]: unknown };
+  components: ProvComponent[];
+  links: ProvLink[];
+  attribution?: string | null;
+  spec?: GlobalSpec | null;
+  ref?: ProvRef;
+  fallback?: LinkFallback[] | null;
+}
+
+// ---- Global market series
+export interface GlobalSpec {
+  effective_from: string | null; // Gregorian ISO date
+  effective_from_jalali?: string | null;
+  text: string | null;
+  fe_pct: Num;
+  moisture_pct: Num;
+  notice_url?: string | null;
+}
+export interface GlobalInstrument {
+  id: number;
+  provider: string;
+  symbol: string;
+  bate: string;
+  calc_type: string;
+  currency: string;
+  uom: string | null;
+  basis: string | null;
+  frequency: string | null;
+  attribution: string | null;
+  spec: GlobalSpec | null;
+  provider_fa?: string | null;
+  unit?: string;
+  publish_weekday?: number | null;
+  description?: string | null;
+  status?: string | null;
+  primary?: boolean;
+  replaces?: string | null;
+  code_public?: boolean;
+  verify?: boolean;
+  verify_note?: string | null;
+  last_date?: string | null;
+  count?: number;
+  pending?: number;
+}
+export interface GlobalLatest {
+  date: string;
+  value: number;
+  unit: string;
+  instrument: number;
+  gdate?: string;
+  corrected?: boolean;
+}
+export interface GlobalSeriesItem {
+  code: string;
+  name_fa: string;
+  name_en: string | null;
+  product: string | null;
+  unit_display: string | null;
+  primary: GlobalInstrument | null;
+  instruments: GlobalInstrument[];
+  latest: GlobalLatest | null;
+  stale: boolean;
+  chain?: boolean;
+  rank?: number | null;
+  p1?: boolean;
+  note?: string | null;
+}
+export interface GlobalBreak {
+  date: string;
+  from_spec: string | null;
+  to_spec: string | null;
+  notice_url: string | null;
+  gdate?: string;
+}
+export interface GlobalSeriesDetail {
+  code: string;
+  instrument: GlobalInstrument;
+  x: string[];
+  values: number[];
+  gdates: string[];
+  breaks: GlobalBreak[];
+  corrected: string[];
+  attribution: string | null;
+  name_fa?: string;
+  name_en?: string | null;
+  unit?: string;
+  preliminary?: string[];
+  pending?: string[];
+}
+export type GlobalPreset = 'platts_excel' | 'fastmarkets_excel' | 'generic' | 'world_bank_pink_sheet' | 'fred_csv' | 'ecb_csv';
+export interface GlobalImportPreviewRow {
+  row_ref: string | number | null;
+  series: string | null;
+  symbol: string | null;
+  bate: string | null;
+  date: string | null;
+  value: Num;
+  status: string; // new | unchanged | revised | rejected
+  instrument_id?: number | null;
+  gdate?: string | null;
+  old_value?: Num;
+  corrected?: boolean;
+  message_fa?: string | null;
+}
+export interface GlobalImportResult {
+  import_id: number | null;
+  dry_run: boolean;
+  preset: string;
+  sha256: string;
+  rows: number;
+  inserted: number;
+  unchanged: number;
+  revised: number;
+  rejected: number;
+  skipped?: number;
+  unknown_symbols: string[];
+  problems: { row_ref: string | number | null; message_fa: string }[];
+  preview: GlobalImportPreviewRow[];
+}
+export interface GlobalImportRow {
+  id: number;
+  file_name: string | null;
+  sha256: string | null;
+  preset: string | null;
+  provider: string | null;
+  imported_by: string | null;
+  imported_at: string | null;
+  inserted: number;
+  unchanged: number;
+  revised: number;
+  rejected: number;
+  kind?: string | null;
+  rows?: number | null;
+  skipped?: number | null;
+  status?: string | null;
+  source_url?: string | null;
+  evidence_file?: { name: string | null; sha256: string | null } | null;
+}
+export interface GlobalRevision {
+  id: number;
+  series: string;
+  instrument: { id: number; provider: string; symbol: string; bate: string; calc_type: string };
+  date: string;
+  old_value: Num;
+  new_value: Num;
+  change_pct: Pct;
+  corrected: boolean;
+  import_id: number | null;
+  recorded_at: string | null;
+  gdate?: string;
+  status?: string;
+  revision?: number;
+  decided_by?: string | null;
+}
+export interface GlobalManualEntry {
+  instrument_id: number;
+  date: string;
+  value: string;
+  note: string;
+  evidence: File;
+  dry_run: boolean;
+}
+
+// ---- Data admin: sources, backup + reset, re-collect, own files
+export type DataSourceCode = 'ime' | 'codal' | 'fx' | 'global' | 'manual';
+export type JobStatus = 'queued' | 'running' | 'done' | 'stopped' | 'failed';
+export interface DataJob {
+  id: string;
+  source: string;
+  from: string | null;
+  status: JobStatus | string;
+  progress: { done: number; total: number | null; unit: string } | null;
+  rows: number | null;
+  started_at: string | null;
+  finished_at: string | null;
+  message: string | null;
+  next_try_at: string | null;
+}
+export interface DataSourceRow {
+  source: DataSourceCode | string;
+  name_fa: string;
+  rows: number;
+  first: string | null;
+  last: string | null;
+  raw_files: number;
+  raw_bytes: number;
+  last_run: { collector: string; status: string; finished_at: string | null; message: string | null } | null;
+  auto: boolean;
+  job: DataJob | null;
+}
+export interface DataResetResult {
+  ok: boolean;
+  backup: string;
+  deleted: Record<string, number>;
+}
+export interface DataImportResult {
+  dry_run: boolean;
+  file: { name: string; sha256: string; rows: number };
+  inserted: number;
+  updated: number;
+  unchanged: number;
+  skipped: number;
+  errors: { row: number | null; message_fa: string }[];
+  preview: Record<string, unknown>[];
+  detected?: { layout?: string | null; columns?: Record<string, unknown> } | null;
+}

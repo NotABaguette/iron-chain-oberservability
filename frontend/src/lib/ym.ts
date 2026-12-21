@@ -46,3 +46,26 @@ export function inRange(x: string, from?: string | null, to?: string | null): bo
   if (to && k > to) return false;
   return true;
 }
+
+/**
+ * Day number of a Jalali date "YYYY/MM/DD" (days since 1300/01/01), for day differences only.
+ * Leap years follow the 33-year arithmetic rule ((25y + 11) mod 33 < 8), which matches the
+ * official calendar for the years this app shows (1343–1472).
+ */
+export function jDayNumber(day: string): number {
+  const [y, m, d] = day.split('/').map(Number);
+  let n = 0;
+  for (let yy = 1300; yy < y; yy++) n += isJalaliLeap(yy) ? 366 : 365;
+  n += m <= 7 ? (m - 1) * 31 : 186 + (m - 7) * 30;
+  return n + (d || 1) - 1;
+}
+
+export function isJalaliLeap(y: number): boolean {
+  return (((25 * y + 11) % 33) + 33) % 33 < 8;
+}
+
+/** Whole days from Jalali day `a` to Jalali day `b` (b − a); a month "YYYY/MM" counts as its first day. */
+export function jDaysBetween(a: string, b: string): number {
+  const norm = (s: string) => (s.length === 7 ? `${s}/01` : s);
+  return jDayNumber(norm(b)) - jDayNumber(norm(a));
+}

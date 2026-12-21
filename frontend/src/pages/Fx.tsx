@@ -9,6 +9,7 @@ import { Legend } from '../components/ChartBits';
 import { GlobalControls, ScaleControl, Segmented, spanMonths, useScale, type ScaleMode } from '../components/Controls';
 import { DataTable } from '../components/DataTable';
 import { Page } from '../components/Layout';
+import { periodOptions, periodParam, ProvButton, type ProvTarget } from '../components/Provenance';
 import { Empty, Q } from '../components/States';
 import { GRAIN_LABEL, jDate, jShort, num, pct, rial } from '../fa';
 import { keep } from '../lib/meta';
@@ -91,12 +92,24 @@ function FxBody({ d, grain, scale }: { d: FxResponse; grain: Grain; scale: Scale
     [d, theme, gap, grain],
   );
   const rows = d.x.map((x, i) => ({ x, i })).reverse();
+  const prov: ProvTarget | null = lines.length
+    ? {
+        label: 'نرخ دلار',
+        dims: [
+          { key: 'fx', label: 'نرخ', options: lines.filter((s) => s.data.some((v) => v != null)).map((s) => ({ value: s.key, label: s.name_fa })) },
+          { key: 'period', label: grain === 'month' ? 'ماه' : 'روز', options: (v) => periodOptions(d.x, get(v.fx)?.data) },
+        ],
+        build: (v) => (v.fx && v.period ? { kind: 'fx', fx: v.fx, ...periodParam(v.period) } : null),
+      }
+    : null;
   return (
     <>
       <div className="panel">
         <div className="panel-head">
           <h2>نرخ دلار</h2>
           <span className="unit">محور: هزار ریال · راهنما: ریال</span>
+          <span className="spacer" />
+          <ProvButton target={prov} />
         </div>
         <Legend items={lines.map((s) => ({ key: s.key, name: s.name_fa, color: colorOf[s.key] }))} />
         <EChart option={rateOption} height={340} label="نمودار دلار آزاد و نیما" />
