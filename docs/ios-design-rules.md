@@ -34,20 +34,22 @@ Tags: `[n]` = source number. `‡` = a number or inference we derived (the sourc
 24. Every number carries a Jalali "as of" time and one-tap provenance. Stale or estimated data is marked with icon + text, not colour. [2,20,46]
 25. No alert at launch or for routine actions. Confirm only irreversible destructive actions, with specific labels («حذف حساب» / «انصراف»). Prefer undo or edit-until-lock. [21,50]
 
-## Calm screens (attention-friendly) — owner decision 2026-12-21
+## Guided-detail screens — owner decision 2026-12-21 (replaces the first calm-screen limits)
 
-The owner found the first mockups too dense ("as someone with ADHD, it's harder to focus"). These limits override any rule above that would put more on a screen. Every screen is checked against them (the Calm check board on the canvas, then the CI screenshots).
+Two rounds of feedback set the range. Round 1 was too dense ("as someone with ADHD, it's harder to focus"). Round 2, one number per screen, was too simple: "I want to be updated on the market and be able to have small details and be able to make a decision, but in a gamified version and ADHD friendly". So the facts are visible, but grouped, in a fixed order, and leading to one decision. These rules override any rule above that conflicts.
 
-1. **One idea per screen.** At most 1 large number, 1 sentence of ≤ 12 words under it, and 1 primary button.
-2. **Text budget.** ≤ 25 visible words before any tap (story cards ≤ 15). ≤ 3 blocks above the fold. Numbers count as words.
-3. **Details on demand.** Explanation, chart, components, tables and the source sit behind one quiet «جزئیات» or «چرا؟» row or a sheet. Never more than one level open at a time.
-4. **Today is a quest path.** A vertical path of 4–5 nodes: brief → 3 questions → weekly call → chest (the boss node only on Saturday). Each node is done / now / locked. One big «شروع» on the current node. Streak and level share one header line; XP shows only on the results screen.
-5. **No competing counters.** Missions are the path itself (no separate mission ring). Badges, records and the boss appear only when they happen.
-6. **Quiz.** The question is ≤ 14 words. Prefer 3 big answers (up / flat / down as arrows, or 3 options). Feedback is right/wrong plus one line; the explanation and chart open behind «توضیح». The timer is a thin ring; relaxed mode is the default for the placement test.
-7. **Lists.** Show the top 3 as big cards (title, score, one line) and «بیشتر» for the rest. No sparklines or tables in lists.
-8. **Type and space.** Alloy's scale mapped to iOS (below): body 17 pt, line height 1.5, Dynamic Type applies; 24–32 pt between blocks, generous margins. One accent use per screen plus the up/down colours. No decorative chips.
-9. **Motion and reward.** Nothing moves, blinks or auto-plays (Alloy). Brief cards advance only on tap. The quiz timer is off by default; «حالت سرعت» turns it on and is the only way to earn the speed bonus. The chest or level-up is a still screen with at most a gentle fade; no confetti. Short sessions with a clear end screen.
-10. **Sources stay one tap away.** Every number still has its source, through «جزئیات» → «منبع», never shown inline.
+1. **Every main screen answers one question** («بازار چه شد؟»، «شمش الان بخرم؟») and ends in one primary action.
+2. **Fixed order on every data screen:** headline number with its change → small chart → 3–4 evidence rows → decision. The same kind of fact is always in the same place, so nothing has to be searched for.
+3. **An evidence row** has an icon, a label, a value and a verdict in one word (ارزان، گران، داغ، سرد، به نفع خرید، علیه خرید). The verdict makes the number readable at a glance; it is computed by a stated rule and never by colour alone.
+4. **Budget:** about 60 visible words and 3–4 blocks above the fold; at most 4 rows in a block; one large number. If a screen needs more, a sheet holds it.
+5. **Today keeps you updated without a tap:** streak and level in one line; a market block with 4 rows (price, change, mini chart); today's decision card; and the quest path as a compact 4-step bar with one «ادامه» button.
+6. **The game is deciding.** The player weighs the evidence and picks «بخر / صبر کن / بفروش», a confidence of 1–3 chips, and the evidence they relied on. The market resolves it the next week. A review shows what happened and which kind of evidence serves them best. The app shows the balance of evidence; it never tells the player what to do.
+7. **Quiz.** Question ≤ 14 words, with a small chart or two facts as context, and 3 big answers. Feedback is right or wrong, the reason in one line, and the numbers behind it. The timer is off by default («حالت سرعت»).
+8. **Lists** show the top 3 as cards with score, one line, a mini chart and two facts, then «بیشتر».
+9. **Type and space.** Alloy's scale mapped to iOS (below); 16–24 pt between blocks; the accent marks only the primary action or the current step, plus the up/down colours.
+10. **Motion and reward.** Nothing moves, blinks or auto-plays (Alloy). The chest or level-up is a still screen with at most a gentle fade. Short sessions with a clear end screen.
+11. **Sources stay one tap away.** Every data block carries "time · source" in caption size and opens the source sheet.
+12. **Figures.** Proportional Persian digits for single numbers; tabular only in columns that need alignment.
 
 ### Alloy in this app (Persian, RTL, iOS)
 - **Themes:** Paper (light) and Graphite (dark), following the system setting. Tokens: `surface-0` page, `surface-1` cards and sheets, `surface-2` insets; `line` card edges (decorative), `line-strong` control borders and chart axes; `ink`, `ink-muted`; `accent` (calm teal) once per screen; `on-accent`, `accent-soft`; `rise` ▲+, `fall` ▼−, `warn` (stale data); `ai`/`ai-soft` only for text a model wrote (none today); `focus` only for focus rings.
