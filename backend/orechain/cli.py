@@ -2,7 +2,20 @@
 
 Implemented here: ``db init``, ``db seed [--force]``, ``user add``, ``user list``,
 ``user passwd <name>`` (set a new password when nobody can log in), ``token add <username>
---name LABEL``, ``token list``, ``token revoke <id>`` (API tokens for ``POST /mcp``).
+--name LABEL``, ``token list``, ``token revoke <id>`` (API tokens for ``POST /mcp``), and the
+data admin (``orechain.dataadmin``; same rules as ``/api/admin/data/*``):
+
+    data sources                                   rows, dates, raw files, auto switch per source
+    data reset --source ime|codal|fx|global|manual|all [--yes]
+                                                   backup, then wipe (asks for the source name)
+    data recollect --source ime|codal|fx|global [--from 1400/01]
+                                                   queue a re-collect job (the scheduler runs it)
+    data jobs [--run]                              list jobs; --run works due jobs now (takes the
+                                                   scheduler lock, so not while it runs)
+    data cancel <job id>                           stop a job after its current request
+    data import --source ime|fx|codal FILE [--apply]
+                                                   own file: dry run by default
+    data ime-categories                            refresh seeds/ime_symbol_category.yaml
 
 Delegated commands import their module lazily, so the CLI works before those
 modules exist. Each target is a function ``run(args: argparse.Namespace) -> int | None``
@@ -244,6 +257,152 @@ def cmd_token_revoke(args: argparse.Namespace) -> int:
     return 0
 
 
+# --- data admin ------------------------------------------------------------
+
+def _data_err(exc) -> int:
+    print(f"refused ({exc.status}): {exc.message_fa}", file=sys.stderr)
+    return 1
+
+
+def _job_line(j: dict) -> str:
+    p = j.get("progress") or {}
+    total = p.get("total")
+    return (f"{j['id']}\t{j['status']}\tfrom={j.get('from') or '-'}\t"
+            f"{p.get('done', 0)}/{total if total is not None else '?'} {p.get('unit') or ''}\t"
+            f"rows={j.get('rows', 0)}\tnext_try_at={j.get('next_try_at') or '-'}\t"
+            f"{j.get('message') or ''}")
+
+
+def cmd_data_sources(args: argparse.Namespace) -> int:
+    from orechain.core.db import session_scope
+    from orechain.dataadmin import inventory
+    with session_scope() as s:
+        rows = inventory.sources(s)
+    for r in rows:
+        lr = r.get("last_run") or {}
+        job = r.get("job")
+        print(f"{r['source']:7} rows={r['rows']:<8} {r['first'] or '-'} .. {r['last'] or '-'}  "
+              f"raw={r['raw_files']} ({r['raw_bytes'] / 1e6:.1f} MB)  "
+              f"auto={'on' if r['auto'] else 'off'}  "
+              f"last_run={lr.get('collector', '-')}:{lr.get('status', '-')} "
+              f"{lr.get('finished_at') or ''}" + (f"  job={job['id']}:{job['status']}" if job else ""))
+    return 0
+
+
+def cmd_data_reset(args: argparse.Namespace) -> int:
+    from orechain.dataadmin import DataAdminError
+    from orechain.dataadmin import reset as reset_mod
+    source = args.source
+    if args.yes:
+        confirm = source
+    else:
+        print(f"This backs up the database, then DELETES all {source} data "
+              f"(users, rules and settings are kept).")
+        try:
+            confirm = input(f"Type {source} to confirm: ").strip()
+        except EOFError:
+            confirm = ""
+        if confirm != source:
+            print("not confirmed; nothing changed", file=sys.stderr)
+            return 1
+    try:
+        out = reset_mod.reset(source, confirm, "cli")
+    except DataAdminError as exc:
+        return _data_err(exc)
+    print(f"backup: {out['backup']}")
+    for table, n in out["deleted"].items():
+        print(f"  deleted {n:>8}  {table}")
+    print(f"raw files moved into the backup: {out['raw_files_moved']}")
+    return 0
+
+
+def cmd_data_recollect(args: argparse.Namespace) -> int:
+    from orechain.core.db import session_scope
+    from orechain.dataadmin import DataAdminError, jobs
+    from orechain.models import AuditLog
+    try:
+        job = jobs.queue(args.source, args.date_from, "cli")
+    except DataAdminError as exc:
+        return _data_err(exc)
+    with session_scope() as s:
+        s.add(AuditLog(username="cli", action="data.recollect",
+                       detail=f"{job['id']} source={job['source']} from={job['from'] or '-'}",
+                       at=datetime.now(UTC)))
+    print(_job_line(job))
+    return 0
+
+
+def cmd_data_jobs(args: argparse.Namespace) -> int:
+    from orechain.dataadmin import jobs
+    if args.run:
+        from orechain.scheduler import LockHeld, SchedulerLock, load_config
+        cfg = load_config()
+        try:
+            with SchedulerLock(cfg.lock_path):
+                while jobs.next_due(cfg.data_dir) is not None:
+                    job = jobs.run_pending(data_dir=cfg.data_dir)
+                    if job is None:
+                        break
+                    print(_job_line(job), flush=True)
+        except LockHeld as exc:
+            print(f"{exc}; it runs the jobs itself", file=sys.stderr)
+            return 1
+    rows = jobs.list_jobs()
+    if not rows:
+        print("no jobs")
+    for j in rows:
+        print(_job_line(j))
+    return 0
+
+
+def cmd_data_cancel(args: argparse.Namespace) -> int:
+    from orechain.core.db import session_scope
+    from orechain.dataadmin import DataAdminError, jobs
+    from orechain.models import AuditLog
+    try:
+        job = jobs.cancel(args.job_id, "cli")
+    except DataAdminError as exc:
+        return _data_err(exc)
+    with session_scope() as s:
+        s.add(AuditLog(username="cli", action="data.recollect.cancel",
+                       detail=f"{args.job_id} status={job['status']}", at=datetime.now(UTC)))
+    print(_job_line(job))
+    return 0
+
+
+def cmd_data_import(args: argparse.Namespace) -> int:
+    import json
+    from pathlib import Path
+
+    from orechain.dataadmin import DataAdminError
+    from orechain.dataadmin.imports import import_file
+    path = Path(args.file)
+    try:
+        content = path.read_bytes()
+    except OSError as exc:
+        print(f"cannot read {path}: {exc}", file=sys.stderr)
+        return 1
+    try:
+        out = import_file(args.source, content, path.name, "cli", dry_run=not args.apply)
+    except DataAdminError as exc:
+        return _data_err(exc)
+    print(json.dumps(out, ensure_ascii=False, indent=1, default=str))
+    if not args.apply:
+        print("dry run: nothing was stored; add --apply to store", file=sys.stderr)
+    return 0
+
+
+def cmd_data_ime_categories(args: argparse.Namespace) -> int:
+    from orechain.core.db import session_scope
+    from orechain.dataadmin import imecodes
+    with session_scope() as s:
+        out = imecodes.refresh(s)
+    print(f"{out['path']}: {out['codes']} codes ({out['from_db']} from ime_trade, "
+          f"{out['kept_from_file']} kept from the file); several categories: "
+          f"{', '.join(out['ambiguous']) or '-'}")
+    return 0
+
+
 # --- parser ----------------------------------------------------------------
 
 def _jalali_day(text: str) -> str:
@@ -359,6 +518,35 @@ def build_parser() -> argparse.ArgumentParser:
     sch.add_argument("--status", action="store_true",
                      help="print last run and next slot per job, run nothing")
     sch.set_defaults(func=delegate("orechain.scheduler"))
+
+    data = sub.add_parser("data", help="data admin: sources, reset, re-collect, own files")
+    ds = data.add_subparsers(dest="data_command", required=True)
+    ds.add_parser("sources", help="rows, dates, raw files and auto switch per source"
+                  ).set_defaults(func=cmd_data_sources)
+    dr = ds.add_parser("reset", help="back up, then delete one source's data")
+    dr.add_argument("--source", required=True,
+                    choices=["ime", "codal", "fx", "global", "manual", "all"])
+    dr.add_argument("--yes", action="store_true", help="do not ask for the source name")
+    dr.set_defaults(func=cmd_data_reset)
+    drc = ds.add_parser("recollect", help="queue a re-collect job (run by the scheduler)")
+    drc.add_argument("--source", required=True, choices=["ime", "codal", "fx", "global"])
+    drc.add_argument("--from", dest="date_from", type=_ym, metavar="YYYY/MM",
+                     help="first Jalali month (IME default 1387/01)")
+    drc.set_defaults(func=cmd_data_recollect)
+    dj = ds.add_parser("jobs", help="list re-collect jobs (newest first)")
+    dj.add_argument("--run", action="store_true",
+                    help="work due jobs now (needs the scheduler stopped)")
+    dj.set_defaults(func=cmd_data_jobs)
+    dc = ds.add_parser("cancel", help="stop a re-collect job after its current request")
+    dc.add_argument("job_id")
+    dc.set_defaults(func=cmd_data_cancel)
+    di = ds.add_parser("import", help="import an own file (dry run unless --apply)")
+    di.add_argument("--source", required=True, choices=["ime", "fx", "codal"])
+    di.add_argument("file")
+    di.add_argument("--apply", action="store_true", help="store the rows (default: dry run)")
+    di.set_defaults(func=cmd_data_import)
+    ds.add_parser("ime-categories", help="refresh seeds/ime_symbol_category.yaml from ime_trade"
+                  ).set_defaults(func=cmd_data_ime_categories)
 
     from orechain.core.config import get_settings
     st = get_settings()

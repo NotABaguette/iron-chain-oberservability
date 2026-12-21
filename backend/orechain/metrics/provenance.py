@@ -22,6 +22,12 @@ endpoint that shows it, so they agree exactly:
 - ``global``: one published value of a global series (``series``, optional ``instrument``,
   ``day``): evidence type ``import_file`` (``globaldata.read.provenance_global``).
 
+Rows that came from the owner's own file (``import_id`` set; ``dataadmin.imports``) carry
+their file in the evidence rows (``import_id``, ``file_name``, ``row_ref``) and the evidence
+lists the files (``files``: file name, sha256, who, when). When every row behind the value
+is from files, the evidence type is ``import_file`` (with ``source_type`` = the usual type
+and the main file's ``file_name``, ``sha256``, ``imported_by``, ``imported_at``).
+
 Functions raise ``NotFound`` (Persian message) when there is no such value; parameter
 validation is the caller's (``api.routes_quality``).
 """
@@ -41,7 +47,7 @@ from orechain.metrics.codal import codal_url
 from orechain.metrics.common import (daily_fx, div, fx_frame, fx_monthly, links, num,
                                      product_maps, tariff_at, tariffs, vat_rate)
 from orechain.models import (AuditLog, CodalLetter, CollectorRun, Company, CompanyMonth,
-                             ImeTrade, MktImport, PriceObs, RawDocument)
+                             DataImport, FxRate, ImeTrade, MktImport, PriceObs, RawDocument)
 
 KINDS = ("price", "fx", "codal", "ratio", "margin", "global")
 FX_KINDS = ("free", "nima")
@@ -123,6 +129,33 @@ def _doc(kind: str, title: str, value, unit: str, method: str, source: dict, per
             "components": components or [], "links": links_ or [], **extra}
 
 
+def _imports(session: Session, ids) -> dict[int, dict]:
+    ids = {i for i in ids if i}
+    if not ids:
+        return {}
+    return {i.id: {"import_id": i.id, "file_name": i.file_name, "sha256": i.sha256,
+                   "imported_by": i.imported_by, "imported_at": _iso(i.imported_at)}
+            for i in session.scalars(select(DataImport).where(DataImport.id.in_(ids)))}
+
+
+def _with_files(session: Session, ev: dict, shown: list[tuple[int | None, str | None]],
+                all_ids: list[int | None]) -> dict:
+    """Mark own-file rows (``shown`` is aligned with ``ev["rows"]``); see module docstring."""
+    info = _imports(session, all_ids)
+    if not info:
+        return ev
+    for row, (iid, ref) in zip(ev["rows"], shown):
+        if iid in info:
+            row.update(import_id=iid, file_name=info[iid]["file_name"], row_ref=ref)
+    ev["files"] = sorted(info.values(), key=lambda f: f["import_id"])
+    if all_ids and all(i in info for i in all_ids):
+        main = info[Counter(all_ids).most_common(1)[0][0]]
+        ev["source_type"], ev["type"] = ev["type"], "import_file"
+        ev.update({k: main[k] for k in ("import_id", "file_name", "sha256", "imported_by",
+                                         "imported_at")})
+    return ev
+
+
 def source_updated(session: Session, source: str) -> datetime | None:
     """When the data of a source last changed (fetch time, or the last manual write)."""
     if source in ("ime", "codal"):
@@ -200,6 +233,8 @@ def _price_ime(session: Session, product: str, ym: str | None, day: str | None
               f"قرارداد (نقدی، سلف، نسیه).")
     evidence = {"type": "ime_trades", "count": len(trades), "shown": len(rows),
                 "qty_total": num(sum(t.qty for t in trades), 1), "rows": rows}
+    evidence = _with_files(session, evidence, [(t.import_id, t.row_ref) for t in trades[:SHOWN_MAX]],
+                           [t.import_id for t in trades])
     lk = [{"label_fa": "گزارش معاملات بورس کالا", "url": "https://www.ime.co.ir/"}]
     return method, evidence, lk, updated
 
@@ -237,6 +272,8 @@ def _letters_evidence(session: Session, rows: list[tuple[CompanyMonth, str]]
         main = letters.get(weight.most_common(1)[0][0])
     ev = {"type": "codal_letter", **_letter_doc(main),
           "rows": [_cm_row(r, id2code, t) for r, t in rows]}
+    ev = _with_files(session, ev, [(r.import_id, r.row_ref) for r, _ in rows],
+                     [r.import_id for r, _ in rows])
     lk = [{"label_fa": f"نامه {lt.tracing_no} در کدال" if len(letters) > 1 else "نامه در کدال",
            "url": codal_url(lt.url)} for lt in letters.values() if lt.url]
     docs = [lt.raw_document_id for lt in letters.values() if lt.raw_document_id]
@@ -384,12 +421,17 @@ def provenance_fx(session: Session, kind: str, ym: str | None, day: str | None) 
     df = fx_frame(session, kind)
     sub = df[df["jdate"] == day] if day else df[df["ym"] == ym]
     rows = [{"date": d, "value": num(float(c), 0)} for d, c in zip(sub["jdate"], sub["close"])]
+    src = dict(((j, (i, r)) for j, i, r in session.execute(
+        select(FxRate.jdate, FxRate.import_id, FxRate.row_ref).where(
+            FxRate.kind == kind, FxRate.import_id.is_not(None),
+            FxRate.jdate.in_([r["date"] for r in rows]))))) if rows else {}
+    pairs = [src.get(r["date"], (None, None)) for r in rows]
+    ev = _with_files(session, {"type": "fx_days", "rows": rows}, pairs, [i for i, _ in pairs])
     method = ("نرخ پایانی همان روز در TGJU" if day else
               f"میانگین سادهٔ نرخ پایانی {len(rows)} روز معاملاتی ماه در TGJU")
     url = f"https://www.tgju.org/profile/{FX_SLUGS[kind]}"
     return _doc("fx", f"{FX_NAMES[kind]}، {when}", value, "rial", method, _source("fx"),
-                period(ym, day), source_updated(session, "fx"),
-                {"type": "fx_days", "rows": rows},
+                period(ym, day), source_updated(session, "fx"), ev,
                 links_=[{"label_fa": f"{FX_NAMES[kind]} در TGJU", "url": url}],
                 ref={"kind": "fx", "fx": kind, **({"day": day} if day else {"ym": ym})})
 

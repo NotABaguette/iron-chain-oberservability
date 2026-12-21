@@ -25,6 +25,17 @@ State lives in ``<data>/scheduler_state.json``; when a job has no entry yet, its
 attempt is taken from the newest ``collector_run`` row of its collectors, so a first
 start after manual runs does not repeat them.
 
+Automatic collection can be switched off per source (``PUT /api/admin/data/sources/{source}``,
+stored in ``<data>/settings.json``). The switch is read before each run: a due job whose
+source (fx, ime, codal, global) is off is not run, logged ``skipped: off`` and recorded as
+attempted for that slot. While ime or fx is off, ``audit`` re-fetches nothing
+(``--refetch 0``). ``--job NAME`` runs the job even when its source is off (with a warning);
+``--once`` skips it like the loop.
+
+Re-collect jobs (``orechain.dataadmin.jobs``): after the due jobs of a tick, the loop works on
+the oldest due request in ``<data>/jobs/`` for at most ``ORECHAIN_JOBS_SLICE_SECONDS``
+(300) and continues it at the next tick; ``--once`` gives it one slice too.
+
 A failing job (non-zero return or exception) is logged with the error and is retried
 at its next slot; it never stops the other jobs or the loop. Log:
 ``<data>/logs/scheduler.log`` (UTF-8, rotated at 5 MB, 5 files kept). Collector
@@ -53,6 +64,8 @@ Configuration (environment or ``.env``; times ``HH:MM`` comma separated):
     ORECHAIN_SCHED_GLOBAL_SOURCES=worldbank,fred,ecb
     ORECHAIN_SCHED_GLOBAL_WB_FROM_DAY=3           World Bank: from this day of the month
                                                   until a run of the month got a new file
+    ORECHAIN_JOBS_SLICE_SECONDS=300               re-collect work per tick
+    ORECHAIN_JOBS_CODAL_ROUND_HOURS=12            wait between rounds of a Codal re-collect
 """
 from __future__ import annotations
 
@@ -354,7 +367,13 @@ def _job_map(cfg: SchedulerConfig, now: datetime) -> int | None:
 
 def _job_audit(cfg: SchedulerConfig, now: datetime) -> int | None:
     from orechain import audit
-    return audit.run(argparse.Namespace(source=None, refetch=cfg.audit_refetch))
+    refetch = cfg.audit_refetch
+    off = [s for s in ("ime", "fx") if not source_on(s, cfg)]
+    if refetch and off:
+        log.info("audit: automatic collection of %s is off; nothing is re-fetched (refetch 0)",
+                 ",".join(off))
+        refetch = 0
+    return audit.run(argparse.Namespace(source=None, refetch=refetch))
 
 
 def _job_global(cfg: SchedulerConfig, now: datetime) -> int | None:
@@ -365,6 +384,33 @@ def _job_global(cfg: SchedulerConfig, now: datetime) -> int | None:
 
 RUNNERS: dict[str, Runner] = {"fx": _job_fx, "ime": _job_ime, "codal": _job_codal,
                               "map": _job_map, "audit": _job_audit, "global": _job_global}
+
+
+def source_on(source: str, cfg: SchedulerConfig) -> bool:
+    """The automatic-collection switch of a source (``<data>/settings.json``)."""
+    from orechain.dataadmin import switches
+    return switches.is_auto(source, cfg.data_dir)
+
+
+def job_off(name: str, cfg: SchedulerConfig) -> str | None:
+    """The source whose switch is off for job ``name``, or None (map/audit never are)."""
+    from orechain.dataadmin import JOB_SOURCE
+    src = JOB_SOURCE.get(name)
+    if src is None:
+        return None
+    try:
+        return None if source_on(src, cfg) else src
+    except Exception as exc:  # noqa: BLE001 - an unreadable switch must not stop collection
+        log.warning("%s: could not read the auto switch (%s); running", name, exc)
+        return None
+
+
+def skip_off(name: str, state: dict, now: datetime) -> None:
+    """Record a due job skipped because its source is off (attempted for this slot)."""
+    js = state.setdefault(name, {})
+    js["last_attempt"] = _aware(now).isoformat()
+    js["last_status"] = "skipped: off"
+    log.info("%s: skipped: off (automatic collection of this source is switched off)", name)
 
 
 class StopRequested(BaseException):
@@ -449,11 +495,14 @@ def run_job(name: str, cfg: SchedulerConfig, state: dict, now: datetime | None =
 
 def tick(cfg: SchedulerConfig, state: dict, now: datetime,
          runners: dict[str, Runner] | None = None,
-         clock: Callable[[], datetime] | None = None) -> dict[str, bool]:
+         clock: Callable[[], datetime] | None = None,
+         recollect: Callable[[SchedulerConfig], object] | None = None) -> dict[str, bool]:
     """Run every enabled job that is due (in order). Saves state after each job.
 
     ``clock`` gives the current time between jobs (the loop passes the real clock, so a
-    long job's finish time is recorded); without it every job sees ``now``.
+    long job's finish time is recorded); without it every job sees ``now``. A due job whose
+    source is switched off is skipped (``skipped: off``; not in the results). ``recollect``
+    (the loop passes ``run_recollect``) then gets one slice of re-collect work.
     """
     clock = clock or (lambda: now)
     results: dict[str, bool] = {}
@@ -462,10 +511,37 @@ def tick(cfg: SchedulerConfig, state: dict, now: datetime,
         due, reason = is_due(cfg.jobs[name], current, state)
         if not due:
             continue
+        if job_off(name, cfg):
+            skip_off(name, state, current)
+            save_state(cfg.state_path, state)
+            continue
         log.info("%s: due (%s)", name, reason)
         results[name] = run_job(name, cfg, state, current, runners, clock)
         save_state(cfg.state_path, state)
+    if recollect is not None:
+        try:
+            recollect(cfg)
+        except (KeyboardInterrupt, StopRequested):
+            raise
+        except Exception:  # noqa: BLE001 - a broken job file must not stop the loop
+            log.exception("re-collect slice failed; continuing")
     return results
+
+
+def run_recollect(cfg: SchedulerConfig, transport=None) -> dict | None:
+    """One slice of the oldest due re-collect job (``orechain.dataadmin.jobs``), with its
+    printed output captured into the log like a job's."""
+    from orechain.dataadmin import jobs
+    if jobs.next_due(cfg.data_dir) is None:
+        return None
+    jlog = logging.getLogger("orechain.scheduler.recollect")
+    out, err = _LogStream(jlog, logging.INFO), _LogStream(jlog, logging.WARNING)
+    try:
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            return jobs.run_pending(transport=transport, data_dir=cfg.data_dir)
+    finally:
+        out.flush()
+        err.flush()
 
 
 # --- lock ----------------------------------------------------------------------
@@ -614,12 +690,24 @@ def print_status(cfg: SchedulerConfig, state: dict, now: datetime) -> None:
         js = state.get(name) or {}
         due, reason = is_due(job, now, state)
         nxt = next_slot(job, now)
+        off = job_off(name, cfg)
         print(f"{name:6} enabled={'yes' if name in cfg.enabled else 'no ':3} "
               f"last={js.get('last_attempt', '-')} status={js.get('last_status', '-')} "
               f"due={'yes (' + reason + ')' if due else 'no'} "
-              f"next={nxt.strftime('%Y-%m-%d %H:%M') if nxt else '-'} Tehran")
+              f"next={nxt.strftime('%Y-%m-%d %H:%M') if nxt else '-'} Tehran"
+              + (" auto=off" if off else ""))
         if js.get("last_error"):
             print(f"       last_error: {js['last_error']}")
+    try:
+        from orechain.dataadmin import jobs
+        pending = [j for j in jobs.list_jobs(data_dir=cfg.data_dir)
+                   if j["status"] in ("queued", "running")]
+    except Exception:  # noqa: BLE001 - status output only
+        pending = []
+    for j in pending:
+        p = j.get("progress") or {}
+        print(f"recollect {j['id']} {j['status']} {p.get('done')}/{p.get('total')} "
+              f"{p.get('unit')} next_try_at={j.get('next_try_at') or '-'}")
 
 
 def run(args: argparse.Namespace) -> int:
@@ -645,8 +733,21 @@ def run(args: argparse.Namespace) -> int:
             log.info("running once: %s", ", ".join(names))
             ok = True
             for name in names:
+                off = job_off(name, cfg)
+                if off and not only:
+                    skip_off(name, state, datetime.now(UTC))
+                    save_state(cfg.state_path, state)
+                    continue
+                if off:
+                    log.warning("%s: automatic collection of %s is off; running because it "
+                                "was asked for by name", name, off)
                 ok &= run_job(name, cfg, state)
                 save_state(cfg.state_path, state)
+            if once and not only:
+                try:
+                    run_recollect(cfg)
+                except Exception:  # noqa: BLE001
+                    log.exception("re-collect slice failed")
             return 0 if ok else 1
         log.info("scheduler started (pid %s, tick %ss, jobs %s); log %s", os.getpid(),
                  cfg.tick_seconds, ",".join(cfg.enabled), cfg.log_path)
@@ -657,7 +758,8 @@ def run(args: argparse.Namespace) -> int:
                          k for k, v in _DAY_NAMES.items() if v in job.days))
         while True:
             try:
-                tick(cfg, state, datetime.now(UTC), clock=lambda: datetime.now(UTC))
+                tick(cfg, state, datetime.now(UTC), clock=lambda: datetime.now(UTC),
+                     recollect=run_recollect)
             except Exception:  # noqa: BLE001 - the loop itself must survive (e.g. disk full)
                 log.exception("scheduler tick failed; continuing")
             _time.sleep(cfg.tick_seconds)
@@ -677,4 +779,5 @@ def run(args: argparse.Namespace) -> int:
 __all__ = ["run", "Job", "SchedulerConfig", "load_config", "latest_slot", "next_slot",
            "is_due", "tick", "run_job", "SchedulerLock", "LockHeld", "pid_alive",
            "load_state", "save_state", "seed_state_from_history", "RUNNERS", "ime_window",
-           "lock_owner_alive", "StopRequested", "install_signal_handlers"]
+           "lock_owner_alive", "StopRequested", "install_signal_handlers", "run_recollect",
+           "job_off", "skip_off", "source_on"]
