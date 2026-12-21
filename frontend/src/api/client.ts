@@ -70,6 +70,19 @@ export const login = (body: T.LoginRequest) =>
   call(() => http<T.Me>('POST', '/login', body), (m) => m.login(body));
 export const logout = () => call(() => http<T.OkResponse>('POST', '/logout'), (m) => m.logout());
 export const getMe = () => call(() => http<T.Me>('GET', '/me'), (m) => m.me());
+export const changePassword = (body: T.PasswordChange) =>
+  call(() => http<T.OkResponse>('POST', '/me/password', body), (m) => m.changePassword(body));
+
+/**
+ * True when the server does not have this route at all (an older server): FastAPI answers 404
+ * «مسیر یافت نشد.» for an unknown path and 405 when only the SPA's GET catch-all matches it.
+ * A 404 with any other detail (e.g. «no such value») is a real answer of an existing route.
+ */
+export function isMissingRoute(e: unknown): boolean {
+  if (!(e instanceof ApiError)) return false;
+  if (e.status === 405) return true;
+  return e.status === 404 && /^(مسیر یافت نشد\.?|Not Found)$/.test(e.message.trim());
+}
 
 // ---- Meta
 export const getMeta = () => call(() => http<T.Meta>('GET', '/meta'), (m) => m.meta());
@@ -155,6 +168,80 @@ export const getCodalCompany = (ticker: string) =>
   call(() => http<T.CodalCompanyResponse>('GET', `/codal/company${qs({ ticker })}`), (m) => m.codalCompany(ticker));
 export const getCodalLetters = (p: { ticker?: string; status?: string }) =>
   call(() => http<T.CodalLetter[]>('GET', `/codal/letters${qs(p)}`), (m) => m.codalLetters(p));
+
+// ---- Data quality and provenance (any logged-in user)
+export const getQuality = () => call(() => http<T.Quality>('GET', '/quality'), (m) => m.quality());
+
+/** Query string of a ProvRef: its fields are exactly the parameters of /api/provenance. */
+export function provQuery(ref: T.ProvRef): string {
+  return qs({ ...ref, instrument: ref.instrument == null ? undefined : String(ref.instrument) });
+}
+export const getProvenance = (ref: T.ProvRef) =>
+  call(() => http<T.Provenance>('GET', `/provenance${provQuery(ref)}`), (m) => m.provenance(ref));
+
+// ---- Global market series
+export const globalSeries = {
+  list: () => call(() => http<T.GlobalSeriesItem[]>('GET', '/global/series'), (m) => m.globalSeriesList()),
+  detail: (code: string, p: { instrument?: number; from?: string; to?: string } = {}) =>
+    call(
+      () => http<T.GlobalSeriesDetail>('GET', `/global/series/${encodeURIComponent(code)}${qs({ ...p })}`),
+      (m) => m.globalSeriesDetail(code, p),
+    ),
+};
+
+export const adminGlobal = {
+  templateUrl: '/api/admin/global/template',
+  importFile: (p: { file: File; preset: string; dry_run: boolean; date_order?: string; note?: string }) => {
+    const fd = new FormData();
+    fd.append('file', p.file);
+    fd.append('preset', p.preset);
+    fd.append('dry_run', String(p.dry_run));
+    if (p.date_order) fd.append('date_order', p.date_order);
+    if (p.note) fd.append('note', p.note);
+    return call(() => http<T.GlobalImportResult>('POST', '/admin/global/import', fd), (m) => m.adminGlobalImport(p));
+  },
+  manual: (p: T.GlobalManualEntry) => {
+    const fd = new FormData();
+    fd.append('instrument_id', String(p.instrument_id));
+    fd.append('date', p.date);
+    fd.append('value', p.value);
+    fd.append('note', p.note);
+    fd.append('evidence', p.evidence);
+    fd.append('dry_run', String(p.dry_run));
+    return call(() => http<T.GlobalImportResult>('POST', '/admin/global/manual', fd), (m) => m.adminGlobalManual(p));
+  },
+  imports: () => call(() => http<T.GlobalImportRow[]>('GET', '/admin/global/imports'), (m) => m.adminGlobalImports()),
+  revisions: (status: string) =>
+    call(() => http<T.GlobalRevision[]>('GET', `/admin/global/revisions${qs({ status })}`), (m) => m.adminGlobalRevisions(status)),
+  decide: (id: number, accept: boolean) =>
+    call(
+      () => http<T.GlobalRevision>('POST', `/admin/global/revisions/${id}/${accept ? 'accept' : 'reject'}`),
+      (m) => m.adminGlobalDecide(id, accept),
+    ),
+};
+
+// ---- Data admin: sources, backup + reset, re-collect, own files (role editor)
+export const dataAdmin = {
+  sources: () => call(() => http<T.DataSourceRow[]>('GET', '/admin/data/sources'), (m) => m.dataSources()),
+  setAuto: (source: string, auto: boolean) =>
+    call(() => http<T.DataSourceRow>('PUT', `/admin/data/sources/${encodeURIComponent(source)}`, { auto }), (m) => m.dataSetAuto(source, auto)),
+  reset: (source: string, confirm: string) =>
+    call(() => http<T.DataResetResult>('POST', '/admin/data/reset', { source, confirm }), (m) => m.dataReset(source, confirm)),
+  recollect: (source: string, from?: string) =>
+    call(() => http<T.DataJob>('POST', '/admin/data/recollect', from ? { source, from } : { source }), (m) => m.dataRecollect(source, from)),
+  jobs: () => call(() => http<T.DataJob[]>('GET', '/admin/data/jobs'), (m) => m.dataJobs()),
+  cancelJob: (id: string) =>
+    call(() => http<T.DataJob>('POST', `/admin/data/jobs/${encodeURIComponent(id)}/cancel`), (m) => m.dataCancelJob(id)),
+  templateUrl: (source: string) => `/api/admin/data/template${qs({ source })}`,
+  importFile: (source: string, file: File, dryRun: boolean) => {
+    const fd = new FormData();
+    fd.append('file', file);
+    return call(
+      () => http<T.DataImportResult>('POST', `/admin/data/import${qs({ source, dry_run: dryRun })}`, fd),
+      (m) => m.dataImport(source, file, dryRun),
+    );
+  },
+};
 
 // ---- Admin
 export const admin = {

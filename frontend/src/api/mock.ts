@@ -5,6 +5,8 @@ import { ApiError } from './errors';
 import type * as T from './types';
 import { addMonths, daysInMonth, inRange, monthIndex, monthRange, ymOf } from '../lib/ym';
 
+export * from './mockExtra';
+
 // ---------------------------------------------------------------- utilities
 export function delay(): Promise<void> {
   return new Promise((r) => setTimeout(r, 120 + Math.random() * 180));

@@ -14,6 +14,8 @@ const Ratios = lazy(() => import('./pages/Ratios'));
 const Margins = lazy(() => import('./pages/Margins'));
 const Balance = lazy(() => import('./pages/Balance'));
 const Codal = lazy(() => import('./pages/Codal'));
+const Global = lazy(() => import('./pages/Global'));
+const Quality = lazy(() => import('./pages/Quality'));
 const Admin = lazy(() => import('./pages/admin/Admin'));
 
 function on401(e: unknown) {
@@ -48,6 +50,8 @@ function Gate() {
         <Route path="margins" element={<Lazy el={<Margins />} />} />
         <Route path="balance" element={<Lazy el={<Balance />} />} />
         <Route path="codal" element={<Lazy el={<Codal />} />} />
+        <Route path="global/*" element={<Lazy el={<Global />} />} />
+        <Route path="quality" element={<Lazy el={<Quality />} />} />
         <Route
           path="admin/*"
           element={editor ? <Lazy el={<Admin />} /> : <ErrorState error={new ApiError(403, 'forbidden')} />}

@@ -8,6 +8,7 @@ import { luminance, mix, useChartTheme, type ChartTheme } from '../charts/theme'
 import { GlobalControls, SelectField } from '../components/Controls';
 import { DataTable } from '../components/DataTable';
 import { Page } from '../components/Layout';
+import { periodOptions, ProvButton, type ProvTarget } from '../components/Provenance';
 import { Empty, Q } from '../components/States';
 import { jDate, num, pct, pctFrac, ratioNum } from '../fa';
 import { keep, useMeta, useMonths, useProductNames } from '../lib/meta';
@@ -57,7 +58,7 @@ function RefTab() {
           </div>
         }
       >
-        {(d) => <RefMultiples d={d} />}
+        {(d) => <RefMultiples d={d} source={params.source} />}
       </Q>
     </>
   );
@@ -87,7 +88,7 @@ function bandMarks(bands: RatioBand[], x: string[], theme: ChartTheme) {
   };
 }
 
-function RefMultiples({ d }: { d: RatiosRefResponse }) {
+function RefMultiples({ d, source }: { d: RatiosRefResponse; source: string }) {
   const theme = useChartTheme();
   const idx = d.x.map((_, i) => i);
   const x = d.x;
@@ -101,7 +102,7 @@ function RefMultiples({ d }: { d: RatiosRefResponse }) {
       </div>
       <div className="multiples">
         {series.map((s) => (
-          <RefMultiple key={s.key} s={s} idx={idx} x={x} bands={d.bands.filter((b) => b.product === s.key)} theme={theme} />
+          <RefMultiple key={s.key} s={s} idx={idx} x={x} bands={d.bands.filter((b) => b.product === s.key)} theme={theme} refCode={d.ref.code} refName={d.ref.name_fa} source={source} />
         ))}
       </div>
       {empty.length > 0 && (
@@ -113,7 +114,25 @@ function RefMultiples({ d }: { d: RatiosRefResponse }) {
   );
 }
 
-function RefMultiple({ s, idx, x, bands: allBands, theme }: { s: Series; idx: number[]; x: string[]; bands: RatioBand[]; theme: ChartTheme }) {
+function RefMultiple({
+  s,
+  idx,
+  x,
+  bands: allBands,
+  theme,
+  refCode,
+  refName,
+  source,
+}: {
+  s: Series;
+  idx: number[];
+  x: string[];
+  bands: RatioBand[];
+  theme: ChartTheme;
+  refCode: string;
+  refName: string;
+  source: string;
+}) {
   const data = idx.map((i) => (s.data[i] == null ? null : s.data[i]! * 100));
   // Only bands set against billet are comparable with a ratio to the reference billet.
   const bands = allBands.filter((b) => b.ref_product === 'billet');
@@ -143,14 +162,20 @@ function RefMultiple({ s, idx, x, bands: allBands, theme }: { s: Series; idx: nu
     });
   }, [s, x, allBands, theme]); // eslint-disable-line react-hooks/exhaustive-deps
   const lastI = data.length - 1 - [...data].reverse().findIndex((v) => v != null);
+  const prov: ProvTarget = {
+    label: `نسبت ${s.name_fa} به ${refName}`,
+    dims: [{ key: 'ym', label: 'ماه', options: periodOptions(x, s.data) }],
+    build: (v) => (v.ym ? { kind: 'ratio', product: s.key, ref: refCode, source, ym: v.ym } : null),
+  };
   return (
     <div className="multiple">
-      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'baseline' }}>
         <h3>{s.name_fa}</h3>
         <span className="small muted">
           آخرین: <span className={`num${outside[lastI] ? ' down' : ''}`}>{pct(data[lastI])}</span>
           {outside[lastI] && <span className="badge warn" style={{ marginInlineStart: 6 }}>⚠ بیرون از نسبت رسمی</span>}
         </span>
+        <ProvButton target={prov} />
       </div>
       <EChart option={option} height={170} label={`نسبت ${s.name_fa} به شمش مرجع`} />
       {nOutside > 0 && (
@@ -211,6 +236,27 @@ function MatrixTab() {
   );
 }
 
+/** One «منبع» for the whole matrix: choose the row and the column in the panel. */
+function matrixTarget(d: RatioMatrixResponse, source: string): ProvTarget | null {
+  const rowOpts = d.products.filter((_, i) => d.matrix[i]?.some((v, j) => j !== i && v != null));
+  if (!rowOpts.length) return null;
+  return {
+    label: `ماتریس نسبت‌ها — ${jDate(d.ym)}`,
+    dims: [
+      { key: 'a', label: 'سطر (صورت)', options: rowOpts.map((p) => ({ value: p.code, label: p.name_fa })) },
+      {
+        key: 'b',
+        label: 'ستون (مخرج)',
+        options: (v) => {
+          const i = d.products.findIndex((p) => p.code === v.a);
+          return d.products.filter((_, j) => j !== i && d.matrix[i]?.[j] != null).map((p) => ({ value: p.code, label: p.name_fa }));
+        },
+      },
+    ],
+    build: (v) => (v.a && v.b ? { kind: 'ratio', product: v.a, b: v.b, source, ym: d.ym } : null),
+  };
+}
+
 function Matrix({ d }: { d: RatioMatrixResponse }) {
   const theme = useChartTheme();
   const { params, set } = useGlobalParams();
@@ -236,6 +282,7 @@ function Matrix({ d }: { d: RatioMatrixResponse }) {
           <span className="ltr">۲۰</span>
           <span>(مقیاس لگاریتمی، مرکز = ۱)</span>
         </span>
+        <ProvButton target={matrixTarget(d, params.source)} />
       </div>
       <div className="table-wrap tall" tabIndex={0} role="region" aria-label="ماتریس نسبت‌ها">
         <table className="data heat">
@@ -340,6 +387,14 @@ function PairTab() {
                 <div className="panel-head">
                   <h2>{s.name_fa}</h2>
                   <span className="unit">درصد</span>
+                  <span className="spacer" />
+                  <ProvButton
+                    target={{
+                      label: s.name_fa,
+                      dims: [{ key: 'ym', label: 'ماه', options: periodOptions(d.x, s.data) }],
+                      build: (v) => (v.ym ? { kind: 'ratio', product: a, b, source: sa, source_b: sb, ym: v.ym } : null),
+                    }}
+                  />
                 </div>
                 <EChart option={option} height={320} label={`نمودار نسبت ${s.name_fa}`} />
               </div>

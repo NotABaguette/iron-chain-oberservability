@@ -9,6 +9,7 @@ import { ProductChips, Legend } from '../components/ChartBits';
 import { GlobalControls, ScaleControl, Segmented, spanMonths, useScale, type ScaleMode } from '../components/Controls';
 import { DataTable } from '../components/DataTable';
 import { Page } from '../components/Layout';
+import { periodOptions, periodParam, ProvButton, type ProvTarget } from '../components/Provenance';
 import { Empty, Q } from '../components/States';
 import { GRAIN_LABEL, jDate, jShort, money, moneyUnit, num, toPlot, tons } from '../fa';
 import { keep, useMeta } from '../lib/meta';
@@ -71,14 +72,32 @@ export default function Prices() {
             </div>
           }
         >
-          {(d) => <PricesBody d={d} colors={colors} sourceName={sourceName} scale={scale} />}
+          {(d) => <PricesBody d={d} colors={colors} sourceName={sourceName} scale={scale} source={params.source} />}
         </Q>
       )}
     </Page>
   );
 }
 
-function PricesBody({ d, colors, sourceName, scale }: { d: PriceSeriesResponse; colors: Record<string, string>; sourceName: string; scale: ScaleMode }) {
+/** «منبع» for the price chart: choose the product and the month (or day) in the panel. */
+function pricesTarget(d: PriceSeriesResponse, source: string): ProvTarget | null {
+  const withData = d.series.filter((s) => s.data.some((v) => v != null));
+  if (!withData.length) return null;
+  return {
+    label: 'قیمت‌های نمودار',
+    dims: [
+      { key: 'product', label: 'محصول', options: withData.map((s) => ({ value: s.key, label: s.name_fa })) },
+      {
+        key: 'period',
+        label: d.grain === 'month' ? 'ماه' : 'روز',
+        options: (v) => periodOptions(d.x, withData.find((s) => s.key === v.product)?.data),
+      },
+    ],
+    build: (v) => (v.product && v.period ? { kind: 'price', product: v.product, source, ...periodParam(v.period) } : null),
+  };
+}
+
+function PricesBody({ d, colors, sourceName, scale, source }: { d: PriceSeriesResponse; colors: Record<string, string>; sourceName: string; scale: ScaleMode; source: string }) {
   const theme = useChartTheme();
   const unit = d.unit;
   const option = useMemo(
@@ -110,6 +129,8 @@ function PricesBody({ d, colors, sourceName, scale }: { d: PriceSeriesResponse; 
         <div className="panel-head">
           <h2>روند قیمت</h2>
           <span className="unit">{moneyUnit(unit)} · {sourceName}</span>
+          <span className="spacer" />
+          <ProvButton target={pricesTarget(d, source)} />
         </div>
         <Legend items={d.series.map((s) => ({ key: s.key, name: s.name_fa, color: colors[s.key] }))} />
         <EChart option={option} height={360} label={`نمودار قیمت ${d.series.map((s) => s.name_fa).join('، ')}`} />
