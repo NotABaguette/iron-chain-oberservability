@@ -105,6 +105,8 @@ export interface PricesParams {
   grain: T.Grain;
   from?: string;
   to?: string;
+  /** IME only; sent only when not the default `headline`, so older servers see the same request as before. */
+  settlement?: 'headline' | 'cash' | 'credit' | 'split';
 }
 export const getPrices = (p: PricesParams) =>
   call(() => http<T.PriceSeriesResponse>('GET', `/series/prices${qs({ ...p })}`), (m) => m.prices(p));
@@ -230,6 +232,7 @@ export const dataAdmin = {
   recollect: (source: string, from?: string) =>
     call(() => http<T.DataJob>('POST', '/admin/data/recollect', from ? { source, from } : { source }), (m) => m.dataRecollect(source, from)),
   jobs: () => call(() => http<T.DataJob[]>('GET', '/admin/data/jobs'), (m) => m.dataJobs()),
+  imports: (source?: string) => call(() => http<T.DataImportRecord[]>('GET', `/admin/data/imports${qs({ source })}`), (m) => m.dataImports(source)),
   cancelJob: (id: string) =>
     call(() => http<T.DataJob>('POST', `/admin/data/jobs/${encodeURIComponent(id)}/cancel`), (m) => m.dataCancelJob(id)),
   templateUrl: (source: string) => `/api/admin/data/template${qs({ source })}`,

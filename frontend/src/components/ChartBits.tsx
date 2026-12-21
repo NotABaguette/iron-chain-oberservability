@@ -1,18 +1,29 @@
 import type { Product } from '../api/types';
 
 /** HTML legend: always present for two or more series; identity never by colour alone. */
-export function Legend({ items, kind = 'line' }: { items: { key: string; name: string; color: string; dashed?: boolean }[]; kind?: 'line' | 'box' }) {
-  if (items.length < 2) return null;
+export function Legend({
+  items,
+  kind = 'line',
+  always = false,
+}: {
+  items: { key: string; name: string; color: string; dashed?: boolean; dotted?: boolean }[];
+  kind?: 'line' | 'box';
+  /** Show even a single entry (when its name carries information, e.g. the settlement group). */
+  always?: boolean;
+}) {
+  if (items.length < (always ? 1 : 2)) return null;
   return (
     <div className="chart-legend" aria-hidden="true">
       {items.map((i) => (
         <span key={i.key} className="key">
           <span
-            className={kind}
+            className={`${kind}${i.dashed || i.dotted ? ' patterned' : ''}`}
             style={
-              i.dashed
-                ? { background: `repeating-linear-gradient(90deg, ${i.color} 0 4px, transparent 4px 7px)` }
-                : { background: i.color }
+              i.dotted
+                ? { background: `repeating-linear-gradient(90deg, ${i.color} 0 2px, transparent 2px 5px)` }
+                : i.dashed
+                  ? { background: `repeating-linear-gradient(90deg, ${i.color} 0 6px, transparent 6px 9px)` }
+                  : { background: i.color }
             }
           />
           {i.name}

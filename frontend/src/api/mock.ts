@@ -363,7 +363,7 @@ export function me(): T.Me {
 export function meta(): T.Meta {
   session();
   return {
-    products: clone(PRODUCTS),
+    products: PRODUCTS.map((x) => ({ ...clone(x), ime_settlement: x.code === 'galvanized' ? 'credit' : 'cash' })),
     links: state.links.map(({ code, name_fa, output, inputs, gas_m3, elec_kwh }) => clone({ code, name_fa, output, inputs, gas_m3, elec_kwh })),
     companies: clone(COMPANIES),
     sources: clone(SOURCES),
@@ -487,7 +487,44 @@ function monthsIn(from?: string, to?: string): string[] {
   return ALL_MONTHS.filter((m) => inRange(m, from, to));
 }
 
-export function prices(p: { products: string[]; source: string; unit: string; grain: T.Grain; from?: string; to?: string }): T.PriceSeriesResponse {
+// IME settlement groups (contract «IME settlement split»): credit-allowed lots price a little higher,
+// and (in this mock) lots carry no «نوع تسویه» before 1401/05.
+export const SETTLEMENT_FA: Record<string, string> = { cash: 'پرداخت نقدی', credit: 'با امکان پرداخت اعتباری', unknown: 'نامشخص' };
+export const LABELS_FROM = '1401/05'; // synthetic: the mock history is five years long
+const headlineOf = (code: string): T.Settlement => (code === 'galvanized' ? 'credit' : 'cash');
+
+export function prices(p: { products: string[]; source: string; unit: string; grain: T.Grain; from?: string; to?: string; settlement?: string }): T.PriceSeriesResponse {
+  const base = pricesPlain(p);
+  if (p.source !== 'ime') return base;
+  const ymOfX = (x: string) => x.slice(0, 7);
+  const labelled = (x: string) => ymOfX(x) >= LABELS_FROM;
+  const breaks = base.x.some((x) => !labelled(x)) && base.x.some(labelled) ? [{ x: base.x.find(labelled)!, reason_fa: 'پیش از این ماه، «نوع تسویه» در گزارش بورس کالا نیامده است؛ معاملات بدون برچسب جدا نشان داده می‌شوند.' }] : [];
+  const group = (s: T.PriceSeries, g: T.Settlement, k: number, headline: boolean, keyed: boolean): T.PriceSeries => ({
+    ...s,
+    key: keyed ? `${s.key}:${g}` : s.key,
+    settlement: g,
+    settlement_fa: SETTLEMENT_FA[g],
+    headline,
+    data: s.data.map((v, i) => {
+      const lab = labelled(base.x[i]);
+      if (v == null) return null;
+      if (g === 'unknown') return lab ? null : v;
+      if (!lab) return keyed ? null : v; // headline: unlabelled history stands in, marked by the break
+      return round(v * k, base.unit === 'usd' ? 1 : -4);
+    }),
+    volume: s.volume?.map((v, i) => (v == null ? null : g === 'unknown' ? (labelled(base.x[i]) ? null : v) : round(v * (g === 'cash' ? 0.8 : 0.2), 0))),
+  });
+  const series =
+    p.settlement === 'split'
+      ? base.series.flatMap((s) => {
+          const h = headlineOf(s.key);
+          return (['cash', 'credit', 'unknown'] as T.Settlement[]).map((g) => group(s, g, g === 'credit' ? 1.027 : 1, g === h, true)).filter((x) => x.data.some((v) => v != null));
+        })
+      : base.series.map((s) => group(s, headlineOf(s.key), headlineOf(s.key) === 'credit' ? 1.027 : 1, true, false));
+  return { ...base, series, breaks };
+}
+
+function pricesPlain(p: { products: string[]; source: string; unit: string; grain: T.Grain; from?: string; to?: string }): T.PriceSeriesResponse {
   session();
   const months = monthsIn(p.from, p.to);
   if (p.grain === 'month') {
