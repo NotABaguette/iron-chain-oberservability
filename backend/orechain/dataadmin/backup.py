@@ -26,7 +26,8 @@ from sqlalchemy.engine import make_url
 from orechain.core import clock
 from orechain.core.config import get_settings
 
-STATE_FILES = ("codal_state.json", "scheduler_state.json", "settings.json")
+STATE_FILES = ("codal_state.json", "scheduler_state.json", "settings.json",
+               "ime_symbol_category.yaml")
 
 
 class BackupFailed(RuntimeError):

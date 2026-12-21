@@ -395,10 +395,17 @@ def _import_ime(s: Session, parsed: Parsed, res: _Result, file_name: str, sha: s
                                "«compare» آمده است. برای جایگزینی، اول بورس کالا را پاک‌سازی "
                                "(reset) کنید.")
     unmapped = 0
+    by_product: dict[str, dict] = {}
     for row, ref, raw, vals in chain:
         pid, bench = map_ime_row(rules, vals["goods_name"], vals["category"], vals["currency"],
                                  vals["producer"], vals["contract_type"], vals["talar"])
         unmapped += pid is None
+        bp = by_product.setdefault(id2code.get(pid) or "-", {"rows": 0, "benchmark_trades": 0,
+                                                              "benchmark_tons": 0.0})
+        bp["rows"] += 1
+        if bench and (vals["qty"] or 0) > 0 and vals["price_avg"]:
+            bp["benchmark_trades"] += 1
+            bp["benchmark_tons"] += vals["qty"]
         res.preview({"row": row, "date": vals["jdate"], "symbol": vals["symbol"],
                      "goods_name": vals["goods_name"], "producer": vals["producer"],
                      "contract_type": vals["contract_type"], "qty": vals["qty"],
@@ -408,9 +415,12 @@ def _import_ime(s: Session, parsed: Parsed, res: _Result, file_name: str, sha: s
     if unmapped:
         out["warnings"].append(f"{unmapped} سطر زنجیره به محصولی نگاشت نشد (قاعدهٔ نگاشت ندارد).")
     out["chain_rows"] = len(chain)
+    out["products"] = dict(sorted(by_product.items()))
     if res.dry_run:
         out["inserted"] = len(to_insert)
         return
+    if not chain:
+        raise DataAdminError("هیچ سطری از زنجیرهٔ آهن و فولاد در این فایل نیست؛ چیزی ذخیره نشد.")
     doc, imp = save()
     raws = [it[2] for it in to_insert]
     if raws:

@@ -442,6 +442,12 @@ def test_ime_import_dry_run_apply_duplicate(env):
     assert [(d["group"], d["action"], d["rows"]) for d in out["days"]] == [
         ("1-1", "insert", 31), ("1-49", "insert", 3)]
     assert len(out["preview"]) == 20 and out["preview"][0]["status"] == "new"
+    assert {k: v["rows"] for k, v in out["products"].items()} == {
+        "billet": 25, "pellet": 3, "hrc": 1, "rebar": 3, "wire_rod": 2}
+    assert out["products"]["billet"]["benchmark_trades"] == 13
+    assert out["products"]["billet"]["benchmark_tons"] == 28_325
+    assert out["products"]["pellet"]["benchmark_trades"] == 1
+    assert out["products"]["hrc"]["benchmark_trades"] == 0
     assert count(env, ImeTrade) == 0 and count(env, DataImport) == 0
     assert count(env, RawDocument) == 0
 
@@ -602,6 +608,18 @@ def test_ime_import_unknown_layout_and_xlsx(env):
     out = imp.import_file("ime", buf.getvalue(), "report.xlsx", "ed", dry_run=True)
     assert out["detected"]["format"] == "xlsx" and out["inserted"] == 34 and out["errors"] == []
     assert out["skipped"] == 47
+
+
+def test_ime_import_outside_chain_only(env):
+    def keep_cement(rows):
+        talar = _col(rows, "تالار")
+        rows[1:] = [r for r in rows[1:] if "سیمان" in r[talar]]
+    content = _edited(IME_FILE.read_bytes(), keep_cement)
+    out = imp.import_file("ime", content, "cement.csv", "ed", dry_run=True)
+    assert (out["chain_rows"], out["inserted"], out["skipped"]) == (0, 0, 6)
+    with pytest.raises(DataAdminError) as e:
+        imp.import_file("ime", content, "cement.csv", "ed", dry_run=False)
+    assert e.value.status == 422 and count(env, DataImport) == 0
 
 
 def _num_or_text(v: str):
