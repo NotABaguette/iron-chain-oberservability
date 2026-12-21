@@ -367,6 +367,12 @@ TABLE_NOTES: dict[str, str] = {
                "superseded (replaced by an accepted revision) or rejected; revision 0, 1, ...; "
                "corrected = provider correction flag; row_ref = cell in the imported file. "
                "Use status = 'current' for the values the dashboard shows.",
+    "data_import": "One file an editor imported for a collected source (source ime = IME "
+                   "trade report, fx = dollar rates, codal = company months): sha256 unique "
+                   "per source, raw_document_id = the stored file, layout, imported_by/"
+                   "imported_at (UTC), counts. ime_trade, fx_rate and company_month rows "
+                   "from such a file carry import_id (= data_import.id) and row_ref (sheet "
+                   "and row); collected rows have import_id NULL.",
 }
 
 

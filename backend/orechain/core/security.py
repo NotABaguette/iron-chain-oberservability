@@ -1,6 +1,7 @@
 """Password hashing with ``hashlib.scrypt`` and a random salt.
 
-Stored format: ``scrypt$<n>$<r>$<p>$<salt b64>$<hash b64>``.
+Stored format: ``scrypt$<n>$<r>$<p>$<salt b64>$<hash b64>``. ``MIN_PASSWORD`` is the shortest
+password the API and the CLI accept.
 """
 from __future__ import annotations
 
@@ -10,6 +11,7 @@ import hmac
 import os
 
 _N, _R, _P, _DKLEN = 2**14, 8, 1, 64
+MIN_PASSWORD = 8
 
 
 def _b64(data: bytes) -> str:

@@ -3,6 +3,10 @@ price observations, FX rates and national statistics.
 
 Money units: IME prices are rial per TON; Codal ``amount`` columns are million rial;
 ``rate`` columns are rial per unit.
+
+``import_id`` / ``row_ref`` (ime_trade, fx_rate, company_month): set on rows that came from an
+owner's own file (``data_import``; no FK constraint, so the migration only adds columns);
+NULL on collected rows.
 """
 from __future__ import annotations
 
@@ -62,6 +66,8 @@ class ImeTrade(Base):
     product_id: Mapped[int | None] = mapped_column(ForeignKey("product.id"))
     is_benchmark: Mapped[bool] = mapped_column(Boolean, default=False)
     raw_document_id: Mapped[int | None] = mapped_column(ForeignKey("raw_document.id"))
+    import_id: Mapped[int | None] = mapped_column(Integer, index=True)
+    row_ref: Mapped[str | None] = mapped_column(String(64))
 
 
 class CodalLetter(Base):
@@ -131,6 +137,8 @@ class CompanyMonth(Base):
     derivation: Mapped[str | None] = mapped_column(String(16))
     check_note: Mapped[str | None] = mapped_column(Text)
     letter_id: Mapped[int | None] = mapped_column(ForeignKey("codal_letter.tracing_no"))
+    import_id: Mapped[int | None] = mapped_column(Integer, index=True)
+    row_ref: Mapped[str | None] = mapped_column(String(64))
 
 
 class CompanyEnergyMonth(Base):
@@ -217,6 +225,8 @@ class FxRate(Base):
     high: Mapped[float | None] = mapped_column(Float)
     low: Mapped[float | None] = mapped_column(Float)
     close: Mapped[float | None] = mapped_column(Float)
+    import_id: Mapped[int | None] = mapped_column(Integer, index=True)
+    row_ref: Mapped[str | None] = mapped_column(String(64))
 
 
 class NationalStat(Base):

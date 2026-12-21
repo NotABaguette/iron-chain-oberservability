@@ -1,8 +1,8 @@
 """Command line: ``python -m orechain <command>`` (run from ``backend/``).
 
 Implemented here: ``db init``, ``db seed [--force]``, ``user add``, ``user list``,
-``token add <username> --name LABEL``, ``token list``, ``token revoke <id>`` (API tokens
-for ``POST /mcp``).
+``user passwd <name>`` (set a new password when nobody can log in), ``token add <username>
+--name LABEL``, ``token list``, ``token revoke <id>`` (API tokens for ``POST /mcp``).
 
 Delegated commands import their module lazily, so the CLI works before those
 modules exist. Each target is a function ``run(args: argparse.Namespace) -> int | None``
@@ -141,6 +141,38 @@ def cmd_user_list(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_user_passwd(args: argparse.Namespace) -> int:
+    from sqlalchemy import select
+
+    from orechain.core.db import session_scope
+    from orechain.core.security import MIN_PASSWORD, hash_password
+    from orechain.models import AuditLog, User
+
+    with session_scope() as s:
+        if s.scalar(select(User.id).where(User.username == args.username)) is None:
+            print(f"no such user: {args.username}", file=sys.stderr)
+            return 1
+    password = getpass.getpass("New password: ")
+    if password != getpass.getpass("Repeat new password: "):
+        print("passwords do not match; nothing changed", file=sys.stderr)
+        return 1
+    if len(password) < MIN_PASSWORD:
+        print(f"password must be at least {MIN_PASSWORD} characters; nothing changed",
+              file=sys.stderr)
+        return 1
+    with session_scope() as s:
+        u = s.scalar(select(User).where(User.username == args.username))
+        u.password_hash = hash_password(password)
+        active = u.active
+        s.add(AuditLog(username="cli", action="user.passwd", detail=f"{args.username}",
+                       at=datetime.now(UTC)))
+    print(f"password changed for {args.username}")
+    if not active:
+        print("note: this user is inactive; an editor can re-activate it under Admin > Users",
+              file=sys.stderr)
+    return 0
+
+
 # --- API tokens ------------------------------------------------------------
 
 def cmd_token_add(args: argparse.Namespace) -> int:
@@ -261,6 +293,9 @@ def build_parser() -> argparse.ArgumentParser:
     add.add_argument("--role", choices=["viewer", "editor"], default="viewer")
     add.set_defaults(func=cmd_user_add)
     us.add_parser("list", help="list users").set_defaults(func=cmd_user_list)
+    pw = us.add_parser("passwd", help="set a new password (asked twice; at least 8 characters)")
+    pw.add_argument("username")
+    pw.set_defaults(func=cmd_user_passwd)
 
     token = sub.add_parser("token", help="API tokens for the MCP endpoint (POST /mcp)")
     ts = token.add_subparsers(dest="token_command", required=True)
