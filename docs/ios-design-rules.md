@@ -59,7 +59,7 @@ Test: for every week from 1400/01 to 1405/09 with cash-paid benchmark trades, th
 |---|---|---|---|
 | Trend up / down (7 and 30 days, ±1 %) | 42 % / 23 % | 36 % / 18 % | counts |
 | Demand ÷ offered ≥ 1.5 / < 1 | 34 % / 17 % | 37 % / 23 % | counts; for billet mainly as a warning |
-| Cheap / expensive in the chain (±2 % of the 24-month median) | 27 % / 35 % | 50 % / 23 % | counts for rebar only (36 cheap weeks, all since 1402/10) |
+| Cheap / expensive in the chain (±2 % of the 24-month median) | 27 % / 35 % | 50 % / 23 % | rebar only, and marked «نمونه کم» (36 cheap weeks, all since 1402/10, so it cannot be checked in both halves yet) |
 | 5 % below / above the Fakhouz Codal rate | 18 % / 36 % | 18 % / 30 % | does not predict: show as information, never count |
 
 - Sum of all four clues, rebar: ≥ +2 → up 41 %, ≤ −2 → up 15 %. For billet the sum separates poorly, so the balance must be per product, over the clues that count for it.
