@@ -4,8 +4,11 @@ Every value is taken from the same metrics function, with the same rounding, as 
 endpoint that shows it, so they agree exactly:
 
 - ``price``: ``/api/series/prices`` (``unit=rial``) — IME: volume-weighted mean of the
-  benchmark trades (evidence: those trades, the 20 largest by value); Codal: tracked
-  companies' domestic Σ amount × 10⁶ ÷ Σ tons (evidence: the letter and its parsed rows);
+  benchmark trades of one settlement selection (``settlement``: ``headline`` by default,
+  ``cash``, ``credit`` or ``unknown``; ``core.settlement``) (evidence: those trades, the 20
+  largest by value, each with IME's «نوع تسویه» text; top-level ``other_group``: the other
+  labelled group in the same period, or null); Codal: tracked companies' domestic
+  Σ amount × 10⁶ ÷ Σ tons (evidence: the letter and its parsed rows);
   bazaar / global: mean of the manual observations, ex-VAT, USD at that day's free rate
   (evidence: the observations; the audit log records who wrote prices and when, but not
   per row, so the writes are listed separately). Global for a product with a chain series:
@@ -40,6 +43,7 @@ import pandas as pd
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from orechain.core import settlement as stl
 from orechain.core.jalali import days_in_month, jdate_str, parse_ym, to_gregorian
 from orechain.metrics import margins as m_margins
 from orechain.metrics import prices as m_prices
@@ -47,7 +51,8 @@ from orechain.metrics.codal import codal_url
 from orechain.metrics.common import (daily_fx, div, fx_frame, fx_monthly, links, num,
                                      product_maps, tariff_at, tariffs, vat_rate)
 from orechain.models import (AuditLog, CodalLetter, CollectorRun, Company, CompanyMonth,
-                             DataImport, FxRate, ImeTrade, MktImport, PriceObs, RawDocument)
+                             DataImport, FxRate, ImeTrade, MktImport, PriceObs, Product,
+                             RawDocument)
 
 KINDS = ("price", "fx", "codal", "ratio", "margin", "global")
 FX_KINDS = ("free", "nima")
@@ -177,12 +182,16 @@ def _latest(*values: datetime | None) -> datetime | None:
 
 # --- price -----------------------------------------------------------------------------
 
+PROV_SETTLEMENTS = ("headline", *stl.GROUPS)
+
+
 def price_value(session: Session, product: str, source: str, ym: str | None,
-                day: str | None) -> float | None:
-    """The rial value ``/api/series/prices`` shows for this product, source and period."""
+                day: str | None, settlement: str = "headline") -> float | None:
+    """The rial value ``/api/series/prices`` shows for this product, source and period
+    (``settlement`` applies to ime only)."""
     if day:
         if source == "ime":
-            df = m_prices.ime_daily(session)
+            df = m_prices.ime_daily(session, settlement)
         else:
             df = m_prices.obs_agg(session, source, "rial", "day")
         if df.empty:
@@ -194,17 +203,22 @@ def price_value(session: Session, product: str, source: str, ym: str | None,
         hit = df[(df["product"] == product) & (df["ym"] == ym)] if not df.empty else df
         v = float(hit["price"].iloc[0]) if not hit.empty and not pd.isna(hit["price"].iloc[0]) else None
     else:
-        v = m_prices.monthly_prices(session, source).get(product, {}).get(ym)
+        v = m_prices.monthly_prices(session, source, *((settlement,) if source == "ime" else ())
+                                    ).get(product, {}).get(ym)
     return m_prices._round_price(v, "rial")
 
 
-def price_ref(product: str, source: str, ym: str | None = None, day: str | None = None) -> dict:
+def price_ref(product: str, source: str, ym: str | None = None, day: str | None = None,
+              settlement: str = "headline") -> dict:
     ref = {"kind": "price", "product": product, "source": source}
     ref.update({"day": day} if day else {"ym": ym})
+    if source == "ime" and settlement != "headline":
+        ref["settlement"] = settlement
     return ref
 
 
 def _ime_rows(session: Session, product: str, ym: str | None, day: str | None) -> list:
+    """Every usable benchmark trade of the product in the period (all settlement groups)."""
     pid = _pid(session, product)
     q = select(ImeTrade).where(ImeTrade.product_id == pid, ImeTrade.is_benchmark.is_(True),
                                ImeTrade.qty > 0, ImeTrade.price_avg > 0)
@@ -216,9 +230,34 @@ def _ime_rows(session: Session, product: str, ym: str | None, day: str | None) -
     return [t for t in session.scalars(q) if m_prices._is_rial(t.currency)]
 
 
-def _price_ime(session: Session, product: str, ym: str | None, day: str | None
-               ) -> tuple[str, dict, list, datetime | None]:
-    trades = _ime_rows(session, product, ym, day)
+def _ime_selection(session: Session, product: str, trades: list, settlement: str
+                   ) -> tuple[str, list, list, str | None]:
+    """(group shown, its trades, the other labelled group's trades, that group or None), with
+    the same headline rule as ``prices.ime_lots``."""
+    head = product_maps(session)[1][product]["ime_settlement"]
+    unl = m_prices.headline_unlabelled_months(session).get(product, set())
+    group = head if settlement == "headline" else settlement
+    mine = [t for t in trades if stl.group_of(t.settlement) == group]
+    if settlement == "headline":
+        mine += [t for t in trades if stl.group_of(t.settlement) == stl.UNKNOWN
+                 and f"{t.jyear:04d}/{t.jmonth:02d}" in unl]
+        if mine and all(stl.group_of(t.settlement) == stl.UNKNOWN for t in mine):
+            return stl.UNKNOWN, mine, [], None
+    if group == stl.UNKNOWN:
+        return group, mine, [], None
+    other = stl.CREDIT if group == stl.CASH else stl.CASH
+    return group, mine, [t for t in trades if stl.group_of(t.settlement) == other], other
+
+
+def _weighted(trades: list) -> float | None:
+    q = sum(t.qty for t in trades)
+    return sum(t.price_avg * t.qty for t in trades) / q if q > 0 else None
+
+
+def _price_ime(session: Session, product: str, ym: str | None, day: str | None,
+               settlement: str = "headline") -> tuple[str, dict, list, datetime | None]:
+    group, trades, others, other = _ime_selection(
+        session, product, _ime_rows(session, product, ym, day), settlement)
     trades.sort(key=lambda t: (-(t.price_avg * t.qty), t.jdate, t.report_pk))
     docs = {t.raw_document_id for t in trades if t.raw_document_id}
     updated = session.scalar(select(func.max(RawDocument.fetched_at))
@@ -226,17 +265,43 @@ def _price_ime(session: Session, product: str, ym: str | None, day: str | None
     rows = [{"date": t.jdate, "symbol": t.symbol, "goods_name": t.goods_name,
              "producer": t.producer, "contract_type": t.contract_type, "qty": num(t.qty),
              "price": num(t.price_avg, 0), "value_rial": num(t.price_avg * t.qty, 0),
-             "report_pk": t.report_pk} for t in trades[:SHOWN_MAX]]
+             "settlement": t.settlement, "report_pk": t.report_pk}
+            for t in trades[:SHOWN_MAX]]
     span = "روز" if day else "ماه"
     method = (f"میانگین وزنی قیمت معاملات شاخص {_name(session, product)} در {span} "
-              f"(Σ قیمت × تناژ ÷ Σ تناژ)؛ فقط معاملات ریالی با تناژ و قیمت مثبت، همهٔ انواع "
-              f"قرارداد (نقدی، سلف، نسیه).")
+              f"(Σ قیمت × تناژ ÷ Σ تناژ)؛ فقط معاملات ریالی با تناژ و قیمت مثبت. "
+              + _ime_method(session, product, group, trades))
     evidence = {"type": "ime_trades", "count": len(trades), "shown": len(rows),
-                "qty_total": num(sum(t.qty for t in trades), 1), "rows": rows}
+                "qty_total": num(sum(t.qty for t in trades), 1), "rows": rows,
+                "settlement": group, "settlement_fa": stl.name_fa(group)}
+    other_group = None
+    if others:
+        other_group = {"settlement": other, "settlement_fa": stl.name_fa(other),
+                                   "price": num(_weighted(others), 0),
+                                   "qty_total": num(sum(t.qty for t in others), 1),
+                                   "count": len(others)}
     evidence = _with_files(session, evidence, [(t.import_id, t.row_ref) for t in trades[:SHOWN_MAX]],
                            [t.import_id for t in trades])
+    evidence["other_group"] = other_group  # moved to the document's top level by the caller
     lk = [{"label_fa": "گزارش معاملات بورس کالا", "url": "https://www.ime.co.ir/"}]
     return method, evidence, lk, updated
+
+
+def _ime_method(session: Session, product: str, group: str, trades: list) -> str:
+    """The contract types the benchmark spec allows and those really traded, and the
+    settlement group."""
+    spec = session.scalar(select(Product.benchmark_spec).where(Product.code == product))
+    used = sorted({t.contract_type for t in trades if t.contract_type})
+    out = f"مشخصهٔ شاخص: {spec}؛ " if spec else ""
+    out += f"نوع قرارداد در این معاملات: {'، '.join(used) or 'نامشخص'}؛ "
+    if group == stl.UNKNOWN:
+        out += ("نوع تسویه: نامشخص (در این دوره «نوع تسویه» در گزارش بورس کالا خالی است؛ "
+                "هیچ معاملهٔ شاخصی برچسب تسویه ندارد).")
+    else:
+        texts = " یا ".join(f"«{x}»" for x in stl.TEXTS_FA[group])
+        out += (f"نوع تسویه: {stl.name_fa(group)} ({texts}). معاملات گروه دیگر جدا نشان داده "
+                f"می‌شوند و با این گروه میانگین گرفته نمی‌شوند.")
+    return out
 
 
 def _letter_doc(lt: CodalLetter | None) -> dict:
@@ -381,16 +446,22 @@ def global_note(session: Session, products) -> str:
 
 
 def provenance_price(session: Session, product: str, source: str, ym: str | None,
-                     day: str | None) -> dict:
-    value = price_value(session, product, source, ym, day)
+                     day: str | None, settlement: str = "headline") -> dict:
+    if source != "ime":
+        settlement = "headline"
+    value = price_value(session, product, source, ym, day, settlement)
     name = _name(session, product)
     when = _when(ym, day)
     if value is None:
-        raise NotFound(f"برای {name} از {m_prices.SOURCE_NAMES[source]} در {when} قیمتی ثبت نشده است.")
+        what = f" ({stl.name_fa(settlement)})" if settlement != "headline" else ""
+        raise NotFound(f"برای {name}{what} از {m_prices.SOURCE_NAMES[source]} در {when} قیمتی "
+                       f"ثبت نشده است.")
     comps = None
+    extra: dict = {}
     series = _price_series(session, product, ym, day) if source == "global" else None
     if source == "ime":
-        method, ev, lk, updated = _price_ime(session, product, ym, day)
+        method, ev, lk, updated = _price_ime(session, product, ym, day, settlement)
+        extra["other_group"] = ev.pop("other_group")
     elif source == "codal":
         method, ev, lk, updated = _price_codal(session, product, ym)
     elif series is not None:
@@ -400,7 +471,7 @@ def provenance_price(session: Session, product: str, source: str, ym: str | None
         method, ev, lk, updated = _price_manual(session, product, source, ym, day)
     return _doc("price", f"قیمت {name}، {m_prices.SOURCE_NAMES[source]}، {when}", value,
                 "rial_per_ton", method, _source(source), period(ym, day), updated, ev,
-                comps, links_=lk, ref=price_ref(product, source, ym, day))
+                comps, links_=lk, ref=price_ref(product, source, ym, day, settlement), **extra)
 
 
 # --- fx --------------------------------------------------------------------------------

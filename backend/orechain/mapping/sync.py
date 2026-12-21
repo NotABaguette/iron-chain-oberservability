@@ -134,6 +134,24 @@ def spec_labels(session: Session, seeds_dir: Path | None = None
     return updated, kept
 
 
+def settlement_groups(session: Session, seeds_dir: Path | None = None) -> list[str]:
+    """Set ``product.ime_settlement`` (headline IME settlement group) from products.yaml.
+
+    The group is fixed in the seeds and has no edit path in the app, so the seeds always win.
+    Returns the changes as readable lines.
+    """
+    from orechain.seeding import _read, settlement_of
+    changed = []
+    for it in _read(_seeds_dir(seeds_dir) / "products.yaml", "products"):
+        want = settlement_of(it)
+        p = session.scalar(select(Product).where(Product.code == it["code"]))
+        if p is not None and p.ime_settlement != want:
+            changed.append(f"{p.code}: {p.ime_settlement or '-'} -> {want}")
+            p.ime_settlement = want
+    session.flush()
+    return changed
+
+
 def execute(session: Session, p: Plan) -> None:
     for r in p.delete:
         session.delete(r)
@@ -194,6 +212,7 @@ def sync(session: Session, source: str = "ime", seeds_dir: Path | None = None,
         report["mapping"] = apply_ime(session)
         report["ties"], report["tie_examples"] = ime_ties(session)
         report["labels_updated"], report["labels_kept"] = spec_labels(session, seeds_dir)
+        report["settlement_updated"] = settlement_groups(session, seeds_dir)
     elif source == "codal":
         import importlib
         try:
@@ -241,6 +260,8 @@ def main(argv: list[str] | None = None) -> int:
         print(f"  label  {line}")
     for line in rep.get("labels_kept", []):
         print(f"  label  kept {line}")
+    for line in rep.get("settlement_updated", []):
+        print(f"  settlement headline {line}")
     m = rep.get("mapping")
     if isinstance(m, dict) and "total" in m:
         print(f"  trades: {m['total']} rows, mapped {m['mapped']} (benchmark {m['benchmark']}), "

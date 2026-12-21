@@ -20,6 +20,7 @@ from sqlalchemy.orm import Session
 
 from orechain.core import clock
 from orechain.core.jalali import add_months, format_ym, jdate_str, parse_ym
+from orechain.core.settlement import headline_of
 from orechain.models import (ChainLink, Company, EnergyTariff, FxRate, OfficialRatio, Product)
 
 # --- VAT -----------------------------------------------------------------------
@@ -187,7 +188,8 @@ def last_ended_ym(today: date | None = None) -> str:
 def products(session: Session) -> list[dict]:
     rows = session.scalars(select(Product).order_by(Product.sort_order, Product.id)).all()
     return [{"id": p.id, "code": p.code, "name_fa": p.name_fa, "stage": p.stage,
-             "sort_order": p.sort_order} for p in rows]
+             "sort_order": p.sort_order, "ime_settlement": headline_of(p.ime_settlement)}
+            for p in rows]
 
 
 def product_maps(session: Session) -> tuple[dict[int, str], dict[str, dict]]:

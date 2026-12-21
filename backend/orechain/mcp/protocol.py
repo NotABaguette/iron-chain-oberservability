@@ -60,7 +60,11 @@ ratio matrix) are plain fractions (0.22 = 22%).
 
 Sources (source=, default ime)
 - ime: Iran Mercantile Exchange; monthly price = volume-weighted average of the product's \
-benchmark trades in rial (all contract types).
+benchmark trades in rial: the contract types its benchmark spec allows (product \
+benchmark_spec, e.g. billet cash «نقدی» only) and only its headline settlement group \
+(ime_settlement: cash = paid in cash, credit = credit payment allowed; the two are never \
+averaged; settlement=cash|credit|split on get_price_series shows either or both). A month \
+without headline lots is empty, not filled from the other group.
 - codal: companies' monthly activity reports on codal.ir; price = sales amount / tons sold, \
 tracked companies' domestic sales.
 - bazaar: free (open) market prices entered by editors. global: global benchmark prices: \

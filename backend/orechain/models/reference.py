@@ -24,6 +24,8 @@ class Product(Base):
     sort_order: Mapped[int] = mapped_column(Integer, default=0)
     benchmark_spec: Mapped[str | None] = mapped_column(Text)
     unit: Mapped[str] = mapped_column(String(16), default="ton", server_default="ton")
+    # headline IME settlement group: "cash" | "credit" (seeds/products.yaml); None = no IME
+    ime_settlement: Mapped[str | None] = mapped_column(String(8))
 
 
 class Company(Base):

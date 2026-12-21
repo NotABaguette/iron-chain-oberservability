@@ -470,6 +470,17 @@ def test_ime_import_dry_run_apply_duplicate(env):
     vwap = sum(t.qty * t.price_avg for t in billet) / tons
     assert (len(billet), tons, round(vwap)) == (13, 28_325, 943_653_159)
     assert round(vwap / 1000) == 943_653
+    # «نوع تسویه» is stored; cash-paid and credit-allowed lots are separate groups
+    assert {t.settlement for t in billet} == {"نقدی", "نقدی / اعتباری"}
+    groups = {}
+    for t in billet:
+        g = groups.setdefault(t.settlement, [0.0, 0.0, 0])
+        g[0] += t.qty
+        g[1] += t.qty * t.price_avg
+        g[2] += 1
+    cash, credit = groups["نقدی"], groups["نقدی / اعتباری"]
+    assert (cash[0], round(cash[1] / cash[0])) == (26_325, 934_156_647)
+    assert (credit[0], round(credit[1] / credit[0]), credit[2]) == (2_000, 1_068_651_000, 1)
     pellet = _benchmarks(env, "pellet")
     assert len(pellet) == 1
     p = pellet[0]
@@ -489,7 +500,26 @@ def test_ime_import_dry_run_apply_duplicate(env):
                    ).json()
     assert series["x"] == ["1405/09"]
     data = {s["key"]: s["data"][0] for s in series["series"]}
-    assert round(data["billet"]) == 943_653_159 and data["pellet"] == 220_228_000
+    # billet's headline group is cash-paid: the credit-allowed lot is not averaged in
+    assert round(data["billet"]) == 934_156_647 and data["pellet"] == 220_228_000
+    heads = {s["key"]: (s["settlement"], s["headline"]) for s in series["series"]}
+    assert heads == {"billet": ("cash", True), "pellet": ("credit", True)}
+    split = c.get("/api/series/prices?products=billet&source=ime&from=1405/09&to=1405/09"
+                  "&settlement=split").json()
+    got = {s["key"]: (s["data"][0], s["volume"][0], s["headline"]) for s in split["series"]}
+    assert got == {"billet:cash": (934_156_647, 26_325, True),
+                   "billet:credit": (1_068_651_000, 2_000, False)}
+    assert split["breaks"] == []
+    pv = c.get("/api/provenance?kind=price&product=billet&source=ime&ym=1405/09").json()
+    assert pv["value"] == 934_156_647 and pv["evidence"]["count"] == 12
+    assert {r["settlement"] for r in pv["evidence"]["rows"]} == {"نقدی"}
+    assert pv["other_group"] == {"settlement": "credit", "settlement_fa": "با امکان پرداخت اعتباری",
+                                 "price": 1_068_651_000, "qty_total": 2_000, "count": 1}
+    assert "پرداخت نقدی" in pv["method_fa"] and "نقدی" in pv["method_fa"]
+    pc = c.get("/api/provenance?kind=price&product=billet&source=ime&ym=1405/09"
+               "&settlement=credit").json()
+    assert pc["value"] == 1_068_651_000 and pc["other_group"]["price"] == 934_156_647
+    assert pc["ref"]["settlement"] == "credit"
     pv = c.get("/api/provenance?kind=price&product=pellet&source=ime&day=1405/09/30").json()
     ev = pv["evidence"]
     assert ev["type"] == "import_file" and ev["source_type"] == "ime_trades"
@@ -533,7 +563,9 @@ def test_ime_import_day_already_held_compares(env):
     assert cmp["1-1"]["different"][0]["fields"] == ["price_avg"]
     assert len(cmp["1-1"]["only_in_file"]) == 1 and cmp["1-1"]["only_in_db"] == []
     assert cmp["1-49"]["equal"] == 3
-    assert all("reset" in d["message_fa"] for d in out["days"])
+    assert all("پشتیبان و پاک کردن" in d["message_fa"] for d in out["days"])
+    assert not any(w in m for m in [*out["warnings"], *(d["message_fa"] for d in out["days"])]
+                   for w in ("reset", "compare"))
     applied = imp.import_file("ime", _edited(content, change), "b.csv", "ed", dry_run=False)
     assert applied["inserted"] == 0 and count(env, ImeTrade) == 34
     checks = env.scalars(select(AuditLog).where(AuditLog.action == "ime.file_check")).all()

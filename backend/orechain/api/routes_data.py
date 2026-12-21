@@ -17,6 +17,7 @@ REFS = prices.REFS
 METHODS = ("norm", "actual")
 UNITS = ("rial", "usd")
 GRAINS = ("month", "day")
+SETTLEMENTS = ("headline", "cash", "credit", "split")
 
 
 def _range(frm: str | None, to: str | None) -> tuple[str | None, str | None]:
@@ -31,7 +32,8 @@ def meta(db: Session = Depends(get_db)) -> dict:
     months = prices.data_months(db)
     cur = common.current_ym()
     return {
-        "products": [{k: p[k] for k in ("code", "name_fa", "stage", "sort_order")}
+        "products": [{k: p[k] for k in ("code", "name_fa", "stage", "sort_order",
+                                        "ime_settlement")}
                      for p in common.products(db)],
         "links": [{k: lk[k] for k in ("code", "name_fa", "output", "inputs", "gas_m3",
                                       "elec_kwh")} for lk in common.links(db)],
@@ -56,11 +58,15 @@ def get_overview(source: str | None = None, ref: str | None = None, method: str 
 def series_prices(products: str | None = None, source: str | None = None,
                   unit: str | None = None, grain: str | None = None,
                   frm: str | None = Query(None, alias="from"),
-                  to: str | None = None, db: Session = Depends(get_db)) -> dict:
+                  to: str | None = None, settlement: str | None = None,
+                  db: Session = Depends(get_db)) -> dict:
     f, t = _range(frm, to)
-    return prices.price_series(db, v_products(db, products), v_enum(source, SOURCES, "منبع", "ime"),
+    src = v_enum(source, SOURCES, "منبع", "ime")
+    stl = v_enum(settlement, SETTLEMENTS, "نوع تسویه", "headline")
+    return prices.price_series(db, v_products(db, products), src,
                                v_enum(unit, UNITS, "واحد", "rial"),
-                               v_enum(grain, GRAINS, "بازه زمانی", "month"), f, t)
+                               v_enum(grain, GRAINS, "بازه زمانی", "month"), f, t,
+                               stl if src == "ime" else "headline")
 
 
 @router.get("/fx")

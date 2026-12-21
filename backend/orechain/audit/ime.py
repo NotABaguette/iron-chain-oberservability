@@ -15,16 +15,18 @@ Thresholds (also written into each check's ``params``):
   ``missed`` = upstream row not stored, ``removed`` = stored row (same category group and
   dates) no longer upstream. warn on any difference.
 - ``outliers``: a benchmark trade whose price is more than ``OUTLIER_FACTOR`` (3) times,
-  or less than 1/3 of, the product's median that day; when the product has fewer than
-  ``OUTLIER_MIN_TRADES`` (3) trades that day the month's median is used; with fewer than 3
-  in the month the trade is not judged. warn on any.
+  or less than 1/3 of, the median that day of the product's trades of the same settlement
+  group (cash-paid / credit allowed / unlabelled, ``core.settlement``); when there are fewer
+  than ``OUTLIER_MIN_TRADES`` (3) such trades that day the month's median is used; with
+  fewer than 3 in the month the trade is not judged. warn on any.
 - ``unmapped``: share of traded rows (qty > 0) without a product, per month for the last
   ``UNMAPPED_MONTHS`` (12) months; warn when a month's unmapped tonnage exceeds
   ``UNMAPPED_WARN_PCT`` (5 %).
-- ``thin``: a month with 1 or 2 benchmark trades (fewer than ``THIN_MIN_TRADES`` = 3) for
-  a benchmark product, over the last ``THIN_MONTHS`` (24) ended months from the product's
-  first month (months without any trade are gaps, see ``metrics.quality``). warn when a
-  thin month falls in the last 12 months.
+- ``thin``: a month with 1 or 2 benchmark trades of the product's headline settlement group
+  (fewer than ``THIN_MIN_TRADES`` = 3: the trades its headline figure rests on), over the
+  last ``THIN_MONTHS`` (24) ended months from the product's first month (months without
+  any trade are gaps, see ``metrics.quality``). warn when a thin month falls in the last 12
+  months.
 """
 from __future__ import annotations
 
@@ -42,7 +44,8 @@ from orechain.collectors import ime as ime_collector
 from orechain.core.jalali import to_gregorian
 from orechain.core.rawstore import load_raw
 from orechain.metrics.common import current_ym, product_maps, prev_ym
-from orechain.metrics.prices import _is_rial
+from orechain.core import settlement as stl
+from orechain.metrics.prices import _is_rial, mark_headline
 from orechain.models import ImeTrade, RawDocument
 
 SOURCE = "ime"
@@ -58,7 +61,8 @@ THIN_MONTHS = 24
 
 # Everything the collector stores for a trade, except the mapping (product, benchmark),
 # which follows the mapping rules and is checked elsewhere.
-PARSE_FIELDS = tuple(f for f in ime_collector._COMPARE if f not in ("product_id", "is_benchmark"))
+PARSE_FIELDS = tuple(f for f in ime_collector._COMPARE
+                     if f not in ("product_id", "is_benchmark")) + ("settlement",)
 _KEY_RE = re.compile(r"^" + re.escape(ime_collector.TRADES_METHOD)
                      + r":(\d+)-(\d+):(\d{4}/\d{2}/\d{2})-(\d{4}/\d{2}/\d{2})$")
 
@@ -302,18 +306,23 @@ def check_refetch(session: Session, n: int, transport=None) -> dict:
 # --- outliers -----------------------------------------------------------------------
 
 def benchmark_trades(session: Session) -> pd.DataFrame:
-    """Benchmark trades as the price metrics use them, with identifying columns."""
-    id2code, _ = product_maps(session)
+    """Benchmark trades as the price metrics use them, with identifying columns, the
+    settlement group and whether the trade counts in the headline figure."""
+    id2code, by_code = product_maps(session)
     rows = session.execute(select(
         ImeTrade.product_id, ImeTrade.jdate, ImeTrade.jyear, ImeTrade.jmonth, ImeTrade.price_avg,
         ImeTrade.qty, ImeTrade.currency, ImeTrade.goods_name, ImeTrade.producer, ImeTrade.symbol,
-        ImeTrade.contract_type, ImeTrade.report_pk).where(
+        ImeTrade.contract_type, ImeTrade.report_pk, ImeTrade.settlement).where(
         ImeTrade.is_benchmark.is_(True), ImeTrade.product_id.is_not(None), ImeTrade.qty > 0,
         ImeTrade.price_avg > 0)).all()
     recs = [(id2code[r[0]], r[1], f"{r[2]:04d}/{r[3]:02d}", float(r[4]), float(r[5]), r[7],
-             r[8], r[9], r[10], r[11]) for r in rows if r[0] in id2code and _is_rial(r[6])]
-    return pd.DataFrame(recs, columns=["product", "jdate", "ym", "price", "qty", "goods_name",
-                                       "producer", "symbol", "contract_type", "report_pk"])
+             r[8], r[9], r[10], r[11], stl.group_of(r[12]))
+            for r in rows if r[0] in id2code and _is_rial(r[6])]
+    df = pd.DataFrame(recs, columns=["product", "jdate", "ym", "price", "qty", "goods_name",
+                                     "producer", "symbol", "contract_type", "report_pk",
+                                     "settlement"])
+    df["headline"] = mark_headline(df, by_code)
+    return df
 
 
 def find_outliers(df: pd.DataFrame) -> pd.DataFrame:
@@ -321,8 +330,10 @@ def find_outliers(df: pd.DataFrame) -> pd.DataFrame:
     if df.empty:
         return df.assign(median=[], basis=[], ratio=[])
     d = df.copy()
-    gd = d.groupby(["product", "jdate"])["price"]
-    gm = d.groupby(["product", "ym"])["price"]
+    if "settlement" not in d:
+        d["settlement"] = stl.UNKNOWN
+    gd = d.groupby(["product", "settlement", "jdate"])["price"]
+    gm = d.groupby(["product", "settlement", "ym"])["price"]
     d["dmed"], d["dn"] = gd.transform("median"), gd.transform("size")
     d["mmed"], d["mn"] = gm.transform("median"), gm.transform("size")
     use_day = d["dn"] >= OUTLIER_MIN_TRADES
@@ -351,7 +362,8 @@ def check_outliers(session: Session, today: date) -> dict:
     by_product = {p: int(n) for p, n in out.groupby("product").size().items()}
     samples = [{"date": r.jdate, "product": r.product, "goods_name": r.goods_name,
                 "producer": r.producer, "symbol": r.symbol, "contract_type": r.contract_type,
-                "qty": r.qty, "price": round(r.price), "median": round(r.median),
+                "settlement": r.settlement, "qty": r.qty, "price": round(r.price),
+                "median": round(r.median),
                 "basis": r.basis, "ratio": round(r.ratio, 3), "report_pk": int(r.report_pk)}
                for r in out.sort_values(["jdate", "ratio"], ascending=[False, True])
                .itertuples()]
@@ -429,6 +441,7 @@ def check_unmapped(session: Session, today: date) -> dict:
 def check_thin(session: Session, today: date) -> dict:
     params = {"min_trades": THIN_MIN_TRADES, "months": THIN_MONTHS, "warn_within_months": 12}
     df = benchmark_trades(session)
+    df = df[df["headline"].astype(bool)] if not df.empty else df
     last = prev_ym(current_ym(today))
     start = prev_ym(last, THIN_MONTHS - 1)
     recent_from = prev_ym(last, 11)

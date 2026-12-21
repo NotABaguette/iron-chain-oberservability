@@ -237,6 +237,8 @@ def convert_row(raw: dict) -> dict | None:
         "unit": unit,
         "talar": _text(raw.get("Talar"), 64),
         "delivery_date": _text(raw.get("DeliveryDate"), 32),
+        # «نوع تسویه»: cash-paid or credit allowed (see core.settlement)
+        "settlement": _text(raw.get("Tasvieh"), 32),
     }
 
 
@@ -252,7 +254,7 @@ def upsert_trades(session: Session, raw_rows: list[dict], rules: list[Rule],
                   raw_document_id: int | None = None) -> dict[str, int]:
     """Convert, map and upsert rows on ``report_pk``. Returns counts."""
     stats = {"rows": len(raw_rows), "inserted": 0, "updated": 0, "unchanged": 0, "skipped": 0,
-             "nonrial_or_unit": 0, "key_collisions": 0}
+             "nonrial_or_unit": 0, "key_collisions": 0, "settlement_filled": 0}
     keys = assign_report_keys(raw_rows)
     records: list[tuple[int, dict, dict]] = []
     for raw, key in zip(raw_rows, keys):
@@ -293,11 +295,21 @@ def upsert_trades(session: Session, raw_rows: list[dict], rules: list[Rule],
             if getattr(obj, k) != vals[k]:
                 setattr(obj, k, vals[k])
                 changed = True
+        # A settlement IME now gives for a row stored without one (rows saved before the field
+        # was kept) is a fill, not a revision: it does not count as an update on its own.
+        filled = False
+        if obj.settlement != vals["settlement"]:
+            if obj.settlement is None:
+                filled = True
+            else:
+                changed = True
+            obj.settlement = vals["settlement"]
         if changed:
             obj.raw_document_id = raw_document_id
             stats["updated"] += 1
         else:
             stats["unchanged"] += 1
+            stats["settlement_filled"] += filled
     session.flush()
     return stats
 
@@ -445,6 +457,8 @@ def process_window(ctx: _Ctx, main: int, cat: int, date_from: str, date_to: str,
     ctx.totals["rows"] += len(rows)
     extra = f" nonrial/unit={stats['nonrial_or_unit']}" if stats["nonrial_or_unit"] else ""
     extra += f" file_rows_replaced={replaced}" if replaced else ""
+    filled = stats["settlement_filled"]
+    extra += f" settlement_filled={filled}" if filled else ""
     print(f"  {key}: {status} rows={len(rows)} ins={stats['inserted']} upd={stats['updated']} "
           f"same={stats['unchanged']}{extra} ({len(content)/1e6:.2f} MB, "
           f"{time.monotonic() - t0:.1f}s)", flush=True)
