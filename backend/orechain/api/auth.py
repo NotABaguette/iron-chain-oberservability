@@ -1,7 +1,8 @@
-"""Session login/logout/me with a simple in-memory throttle on failed logins.
+"""Session login/logout/me, password change, with a simple in-memory throttle on failures.
 
 Throttle: after ``MAX_FAILURES`` failed attempts for one username within
 ``WINDOW_SECONDS``, further attempts for that username get 429 until the window passes.
+Wrong current passwords on ``POST /api/me/password`` count separately (key ``pw:<name>``).
 """
 from __future__ import annotations
 
@@ -13,8 +14,8 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from orechain.api.deps import CurrentUser, current_user, get_db
-from orechain.core.security import hash_password, verify_password
+from orechain.api.deps import CurrentUser, current_user, get_db, record_write
+from orechain.core.security import MIN_PASSWORD, hash_password, verify_password
 from orechain.models import User
 
 MAX_FAILURES = 5
@@ -97,3 +98,29 @@ def logout(request: Request, user: CurrentUser = Depends(current_user)) -> dict:
 @router.get("/me")
 def me(user: CurrentUser = Depends(current_user)) -> dict:
     return {"username": user.username, "role": user.role}
+
+
+class PasswordBody(BaseModel):
+    current: str
+    new: str
+
+
+@router.post("/me/password")
+def change_password(body: PasswordBody, db: Session = Depends(get_db),
+                    user: CurrentUser = Depends(current_user)) -> dict:
+    """Change the logged-in user's own password. Other sessions of the user stay valid."""
+    if user.id is None:
+        raise HTTPException(400, "در حالت توسعه (بدون ورود) گذرواژه‌ای برای تغییر وجود ندارد.")
+    key = f"pw:{user.username.lower()}"
+    if THROTTLE.blocked(key):
+        raise HTTPException(429, "تلاش‌های ناموفق زیاد بود؛ چند دقیقه بعد دوباره امتحان کنید.")
+    row = db.get(User, user.id)
+    if row is None or not verify_password(body.current, row.password_hash):
+        THROTTLE.fail(key)
+        raise HTTPException(403, "گذرواژهٔ فعلی نادرست است.")
+    if len(body.new) < MIN_PASSWORD:
+        raise HTTPException(422, f"گذرواژهٔ تازه باید دست‌کم {MIN_PASSWORD} نویسه باشد.")
+    THROTTLE.clear(key)
+    row.password_hash = hash_password(body.new)
+    record_write(db, user, "user.password", f"{user.username} changed own password")
+    return {"ok": True}

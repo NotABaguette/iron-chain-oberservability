@@ -33,6 +33,11 @@ Windows are Jalali months, processed newest first; a month that fails or is too 
 split into 7-day windows. A window with ordinary trading days (Sat-Wed, outside Nowruz)
 and zero rows is recorded ``empty``. Windows already ``ok`` are skipped unless ``--force``.
 Each window commits on its own.
+
+Own-file rows (``ime_trade.import_id`` set, from ``POST /api/admin/data/import?source=ime``)
+are a stand-in until the API answers: when a window returns rows for a day, the file rows of
+that day and category group are deleted first and the API rows stored in their place
+(``replace_file_rows``; audit ``ime.replace_file_rows``).
 """
 from __future__ import annotations
 
@@ -44,7 +49,7 @@ import time
 from datetime import UTC, datetime, timedelta
 
 import httpx
-from sqlalchemy import select
+from sqlalchemy import delete, or_, select
 from sqlalchemy.orm import Session
 
 from orechain.core.db import session_scope
@@ -53,7 +58,7 @@ from orechain.core.rawstore import save_raw
 from orechain.core.textnorm import to_number
 from orechain.mapping.apply import map_ime_row
 from orechain.mapping.rules import Rule, load_rules
-from orechain.models import CollectorRun, ImeTrade
+from orechain.models import AuditLog, CollectorRun, ImeTrade
 
 BASE_URL = "https://www.ime.co.ir/subsystems/ime/services/home/imedata.asmx/"
 TRADES_METHOD = "GetAmareMoamelatList"
@@ -297,6 +302,24 @@ def upsert_trades(session: Session, raw_rows: list[dict], rules: list[Rule],
     return stats
 
 
+def replace_file_rows(session: Session, raw_rows: list[dict], main: int, cat: int) -> int:
+    """Delete own-file rows of the days this API answer covers, for its category group."""
+    days = sorted({v["gdate"] for v in map(convert_row, raw_rows) if v is not None})
+    if not days:
+        return 0
+    group = f"{main}-{cat}"
+    n = session.execute(delete(ImeTrade).where(
+        ImeTrade.import_id.is_not(None), ImeTrade.gdate.in_(days),
+        or_(ImeTrade.category == group, ImeTrade.category.like(group + "-%")))).rowcount or 0
+    if n:
+        shown = ", ".join(format_jdate(d) for d in days[:10]) + (" ..." if len(days) > 10 else "")
+        session.add(AuditLog(username="collector", action="ime.replace_file_rows",
+                             detail=f"replaced {n} file rows for {group} on {shown}",
+                             at=datetime.now(UTC)))
+        session.flush()
+    return n
+
+
 # --- windows -------------------------------------------------------------------------
 
 def parse_groups(cats: list[str] | None) -> list[tuple[int, int]]:
@@ -405,6 +428,7 @@ def process_window(ctx: _Ctx, main: int, cat: int, date_from: str, date_to: str,
 
     with session_scope() as s:
         doc = save_raw(s, "ime", f"{TRADES_METHOD}:{key}", content)
+        replaced = replace_file_rows(s, rows, main, cat) if rows else 0
         stats = upsert_trades(s, rows, ctx.rules, doc.id)
         if rows:
             status, error = "ok", None
@@ -420,6 +444,7 @@ def process_window(ctx: _Ctx, main: int, cat: int, date_from: str, date_to: str,
         ctx.totals[k] += stats[k]
     ctx.totals["rows"] += len(rows)
     extra = f" nonrial/unit={stats['nonrial_or_unit']}" if stats["nonrial_or_unit"] else ""
+    extra += f" file_rows_replaced={replaced}" if replaced else ""
     print(f"  {key}: {status} rows={len(rows)} ins={stats['inserted']} upd={stats['updated']} "
           f"same={stats['unchanged']}{extra} ({len(content)/1e6:.2f} MB, "
           f"{time.monotonic() - t0:.1f}s)", flush=True)

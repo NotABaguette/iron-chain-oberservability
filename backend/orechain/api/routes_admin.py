@@ -14,7 +14,7 @@ from orechain.api import templates, uploads
 from orechain.api.deps import (CurrentUser, get_db, product_id, record_write, require_editor,
                                v_enum, v_product, v_ym)
 from orechain.core.jalali import parse_jdate, parse_ym
-from orechain.core.security import hash_password
+from orechain.core.security import MIN_PASSWORD, hash_password
 from orechain.core.textnorm import normalize_fa, to_number
 from orechain.mapping.rules import validate_pattern
 from orechain.metrics.common import ym as fmt_ym
@@ -642,7 +642,6 @@ def collector_runs(limit: int = Query(50, ge=1, le=500), db: Session = Depends(g
 # --- users ---------------------------------------------------------------------------
 
 USERNAME_RE = re.compile(r"^[A-Za-z0-9_.\-]{3,64}$")
-MIN_PASSWORD = 8
 
 
 def _user_row(u: User) -> dict:

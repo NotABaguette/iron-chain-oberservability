@@ -22,6 +22,9 @@ Rules:
   follow); other units are left as reported and named in ``check_note``.
 - Product codes come from ``codal`` mapping rules: category ``PAS`` for sales rows,
   ``BRM`` for purchases (rules without category match both).
+- Rows imported from the owner's own file (``company_month.import_id`` set) are kept: a
+  rebuild deletes only collected rows and adds no collected row for the same company,
+  month and market with the same raw name or the same product; ``remap`` leaves them alone.
 """
 from __future__ import annotations
 
@@ -235,7 +238,15 @@ class _Resolver:
 
     def run(self) -> dict:
         s, cid = self.s, self.company.id
-        s.execute(delete(CompanyMonth).where(CompanyMonth.company_id == cid))
+        s.execute(delete(CompanyMonth).where(CompanyMonth.company_id == cid,
+                                             CompanyMonth.import_id.is_(None)))
+        self.imported_names, self.imported_products = set(), set()
+        for name, pid, market, y, m in s.execute(select(
+                CompanyMonth.raw_name, CompanyMonth.product_id, CompanyMonth.market,
+                CompanyMonth.jyear, CompanyMonth.jmonth).where(CompanyMonth.company_id == cid)):
+            self.imported_names.add((name, market, y, m))
+            if pid is not None:
+                self.imported_products.add((pid, market, y, m))
         s.execute(delete(CompanyEnergyMonth).where(CompanyEnergyMonth.company_id == cid))
         s.execute(delete(CompanyInputMonth).where(CompanyInputMonth.company_id == cid))
         chosen = _pick_letters(s, cid)
@@ -280,8 +291,13 @@ class _Resolver:
                 notes.append(f"{rv.merged} rows with this name merged")
             if name in cur.unstated_market:
                 notes.append("market not stated in this report format; taken as domestic")
+            pid = self.product(name, "PAS")
+            if (name, market, *ym) in self.imported_names or \
+                    (pid is not None and (pid, market, *ym) in self.imported_products):
+                self.stats["kept_imported"] += 1
+                continue
             self.s.add(CompanyMonth(
-                company_id=self.company.id, product_id=self.product(name, "PAS"), raw_name=name,
+                company_id=self.company.id, product_id=pid, raw_name=name,
                 market=market, jyear=ym[0], jmonth=ym[1], prod_qty=p, sales_qty=q,
                 sales_amount=a, rate=rate, derivation=der, check_note="; ".join(notes) or None,
                 letter_id=cur.letter.tracing_no))
@@ -338,7 +354,10 @@ def remap(session: Session) -> dict:
     out = {}
     for model, cat in ((CompanyMonth, "PAS"), (CompanyInputMonth, "BRM")):
         mapped = unmapped = changed = 0
-        for row in session.scalars(select(model)):
+        q = select(model)
+        if model is CompanyMonth:
+            q = q.where(CompanyMonth.import_id.is_(None))  # own-file rows keep their product
+        for row in session.scalars(q):
             hit = match(rules, name=row.raw_name, category=cat, company_id=row.company_id)
             pid = hit[0] if hit else None
             if pid != row.product_id:
