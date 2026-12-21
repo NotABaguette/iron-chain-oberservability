@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query';
 import { ApiError, dataAdmin, isMissingRoute } from '../../api/client';
-import type { DataImportResult, DataJob, DataSourceRow } from '../../api/types';
+import type { DataImportRecord, DataImportResult, DataJob, DataSourceRow } from '../../api/types';
 import { SelectField } from '../../components/Controls';
 import { Dialog } from '../../components/Dialog';
 import { HealthBadge, JobBadge, Meter, StatChips } from '../../components/Health';
@@ -12,6 +12,7 @@ import { ServerUpdateNote } from '../../components/Provenance';
 import { Empty, errorText, Loading } from '../../components/States';
 import { ago, bytes, DASH, faDigits, faText, isoJ, jDate, MONTHS_FA, num } from '../../fa';
 import { fmtYm } from '../../lib/ym';
+import { imeLead, ImePreview, isImeReport } from './ImeImport';
 
 const RECOLLECTABLE = ['ime', 'codal', 'fx', 'global'];
 const IMPORTABLE = ['ime', 'fx', 'codal'];
@@ -21,15 +22,16 @@ const FIRST_YEAR: Record<string, number> = { ime: 1387, codal: 1397, fx: 1390, g
 
 /** What a reset deletes, per source (from the contract). */
 const WIPES: Record<string, string[]> = {
-  ime: ['ime_trade', 'raw_document'],
-  codal: ['codal_letter', 'codal_fact', 'company_month', 'company_energy_month', 'company_input_month', 'codal_state', 'raw_document'],
-  fx: ['fx_rate', 'raw_document'],
+  ime: ['ime_trade', 'data_import', 'raw_document'],
+  codal: ['codal_letter', 'codal_fact', 'company_month', 'company_energy_month', 'company_input_month', 'codal_state', 'data_import', 'raw_document'],
+  fx: ['fx_rate', 'data_import', 'raw_document'],
   global: ['mkt_obs', 'mkt_import', 'raw_document'],
   manual: ['price_obs', 'national_stat'],
 };
 const TABLE_FA: Record<string, string> = {
   ime_trade: 'معاملات بورس کالا',
   raw_document: 'فایل‌های خام دریافتی',
+  data_import: 'سابقهٔ فایل‌های خودتان',
   codal_letter: 'نامه‌های کدال',
   codal_fact: 'ردیف‌های گزارش‌های کدال',
   company_month: 'فروش و تولید ماهانهٔ شرکت‌ها',
@@ -43,7 +45,7 @@ const TABLE_FA: Record<string, string> = {
   national_stat: 'آمار ملی تولید و مصرف',
 };
 const KEPT = 'کاربران، توکن‌ها، گزارش رویدادها، محصولات، شرکت‌ها، قواعد نگاشت، حلقه‌های زنجیره، تعرفه‌های انرژی، نسبت‌های رسمی، فهرست سری‌های جهانی و تنظیمات';
-const UNIT_FA: Record<string, string> = { window: 'بازه', day: 'روز', report: 'گزارش', month: 'ماه', letter: 'نامه', file: 'فایل' };
+const UNIT_FA: Record<string, string> = { window: 'بازه', day: 'روز', report: 'گزارش', month: 'ماه', letter: 'نامه', file: 'فایل', series: 'سری', source: 'منبع' };
 const RUN_STATUS: Record<string, [string, string]> = {
   ok: ['ok', 'موفق'],
   failed: ['fail', 'ناموفق'],
@@ -123,6 +125,7 @@ export function DataSources() {
         </section>
       )}
       <JobsPanel q={jobs} />
+      <ImportsPanel />
       <div className="panel danger-zone">
         <div className="panel-head">
           <h2>همهٔ منابع با هم</h2>
@@ -175,6 +178,12 @@ function SourceCard({ s, job, onAction }: { s: DataSourceRow; job: DataJob | nul
         <dd>
           {num(s.raw_files)} فایل · {bytes(s.raw_bytes)}
         </dd>
+        {s.imports != null && (
+          <>
+            <dt>فایل‌های خودتان</dt>
+            <dd>{s.imports ? `${num(s.imports)} فایل واردشده` : 'هنوز فایلی وارد نشده'}</dd>
+          </>
+        )}
         <dt>آخرین اجرا</dt>
         <dd>
           <RunLine run={s.last_run} />
@@ -259,13 +268,13 @@ function JobProgress({ job }: { job: DataJob }) {
     <div className="job-box" role="group" aria-label={`دریافت دوباره ${job.source}`}>
       <div className="job-line">
         <JobBadge status={job.status} />
-        <span className="small">از {jDate(job.from)}</span>
+        <span className="small">{job.from ? `از ${jDate(job.from)}` : 'کل تاریخچهٔ منبع'}</span>
         <span className="spacer" />
         <button className="btn small" type="button" disabled={cancel.isPending} onClick={() => cancel.mutate()}>
           توقف
         </button>
       </div>
-      {p && (
+      {p && !(job.status === 'queued' && !p.done) && (
         <Meter
           value={p.total ? p.done : null}
           max={p.total || 1}
@@ -274,7 +283,21 @@ function JobProgress({ job }: { job: DataJob }) {
         />
       )}
       <div className="small muted">
-        {num(job.rows ?? 0)} ردیف تا اینجا · آغاز {isoJ(job.started_at)}
+        {job.started_at ? (
+          <>
+            {num(job.rows ?? 0)} ردیف تا اینجا · آغاز {isoJ(job.started_at)}
+          </>
+        ) : (
+          <>
+            هنوز آغاز نشده · درخواست {isoJ(job.requested_at)}
+            {job.requested_by && (
+              <>
+                {' '}
+                به‌دست <bdi>{job.requested_by}</bdi>
+              </>
+            )}
+          </>
+        )}
       </div>
       {job.next_try_at && (
         <div className="small">
@@ -322,6 +345,7 @@ function JobsPanel({ q }: { q: UseQueryResult<DataJob[]> }) {
                 <th scope="col">وضعیت</th>
                 <th scope="col">پیشرفت</th>
                 <th scope="col" className="n">ردیف</th>
+                <th scope="col">درخواست</th>
                 <th scope="col">آغاز</th>
                 <th scope="col">پایان</th>
                 <th scope="col">پیام</th>
@@ -331,12 +355,21 @@ function JobsPanel({ q }: { q: UseQueryResult<DataJob[]> }) {
               {rows.map((j) => (
                 <tr key={j.id}>
                   <td className="ltr">{j.source}</td>
-                  <td>{jDate(j.from)}</td>
+                  <td>{j.from ? jDate(j.from) : 'کل تاریخچه'}</td>
                   <td>
                     <JobBadge status={j.status} />
                   </td>
                   <td className="tnum small">{j.progress ? `${num(j.progress.done)}${j.progress.total ? ` از ${num(j.progress.total)}` : ''} ${UNIT_FA[j.progress.unit] ?? j.progress.unit}` : DASH}</td>
                   <td className="n">{num(j.rows ?? 0)}</td>
+                  <td className="small">
+                    {isoJ(j.requested_at)}
+                    {j.requested_by && (
+                      <span className="muted">
+                        {' '}
+                        · <bdi>{j.requested_by}</bdi>
+                      </span>
+                    )}
+                  </td>
                   <td className="small">{isoJ(j.started_at)}</td>
                   <td className="small">{isoJ(j.finished_at)}</td>
                   <td className="small">
@@ -344,6 +377,65 @@ function JobsPanel({ q }: { q: UseQueryResult<DataJob[]> }) {
                       {faText(j.message) || DASH}
                     </span>
                   </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}
+
+const LAYOUT_FA: Record<string, string> = { ime_trade_report: 'گزارش معاملات بورس کالا', fx_template: 'قالب دلار', codal_template: 'قالب کدال' };
+
+function ImportsPanel() {
+  const q = useQuery({ queryKey: ['admin', 'data', 'imports'], queryFn: () => dataAdmin.imports(), retry: (n, e) => !isMissingRoute(e) && n < 2 });
+  if (q.isPending || isMissingRoute(q.error)) return null;
+  return (
+    <div className="panel">
+      <div className="panel-head">
+        <h2>فایل‌های واردشده</h2>
+        <span className="unit">پنجاه فایل آخر · هر فایل یک بار پذیرفته می‌شود (بر پایهٔ SHA-256)</span>
+      </div>
+      {q.isError ? (
+        <p className="form-error">{faText(errorText(q.error))}</p>
+      ) : q.data.length === 0 ? (
+        <Empty title="هنوز فایلی وارد نشده است" />
+      ) : (
+        <div className="table-wrap" tabIndex={0} role="region" aria-label="فایل‌های واردشده">
+          <table className="data">
+            <thead>
+              <tr>
+                <th scope="col">منبع</th>
+                <th scope="col">فایل</th>
+                <th scope="col">نوع</th>
+                <th scope="col">واردکننده</th>
+                <th scope="col">زمان</th>
+                <th scope="col" className="n">ردیف</th>
+                <th scope="col" className="n">جدید</th>
+                <th scope="col" className="n">به‌روزشده</th>
+                <th scope="col" className="n">بدون تغییر</th>
+                <th scope="col" className="n">نادیده</th>
+              </tr>
+            </thead>
+            <tbody>
+              {q.data.map((r: DataImportRecord) => (
+                <tr key={r.id}>
+                  <td className="ltr">{r.source}</td>
+                  <td>
+                    <span className="ltr wrap-any" title={r.sha256}>
+                      {r.file_name}
+                    </span>
+                  </td>
+                  <td>{r.layout ? (LAYOUT_FA[r.layout] ?? <span className="ltr">{r.layout}</span>) : DASH}</td>
+                  <td className="ltr">{r.imported_by ?? DASH}</td>
+                  <td className="small">{isoJ(r.imported_at)}</td>
+                  <td className="n">{num(r.rows)}</td>
+                  <td className="n">{num(r.inserted)}</td>
+                  <td className="n">{num(r.updated)}</td>
+                  <td className="n">{num(r.unchanged)}</td>
+                  <td className="n">{num(r.skipped)}</td>
                 </tr>
               ))}
             </tbody>
@@ -403,7 +495,7 @@ function ResetDialog({ source, name, onClose }: { source: string; name: string; 
           <dl className="kv">
             <dt>پوشهٔ پشتیبان</dt>
             <dd className="ltr wrap-any">
-              <code>{r.backup}</code>
+              <code className="path">{r.backup}</code>
             </dd>
           </dl>
           <h3 className="sub-title">ردیف‌های پاک‌شده</h3>
@@ -419,6 +511,7 @@ function ResetDialog({ source, name, onClose }: { source: string; name: string; 
               ))}
             </tbody>
           </table>
+          {r.raw_files_moved != null && <p className="small">{num(r.raw_files_moved)} فایل خام به همان پوشهٔ پشتیبان منتقل شد.</p>}
           <p className="note small">برای برگرداندن، همین پوشه را با روش README («Backup and restore») بازگردانید.</p>
         </div>
       ) : (
@@ -431,7 +524,7 @@ function ResetDialog({ source, name, onClose }: { source: string; name: string; 
         >
           <ol className="steps">
             <li>
-              نخست یک <b>پشتیبان کامل</b> از پایگاه داده (و وضعیت دریافت کدال) در پوشهٔ <span className="ltr">backups/</span> روی سرور ساخته می‌شود. اگر پشتیبان‌گیری ناموفق باشد، <b>هیچ چیز پاک نمی‌شود</b>.
+              نخست یک <b>پشتیبان کامل</b> از پایگاه داده (و وضعیت دریافت کدال) در پوشهٔ پشتیبان روی سرور (معمولاً <span className="ltr">backups/</span>) ساخته می‌شود. اگر پشتیبان‌گیری ناموفق باشد، <b>هیچ چیز پاک نمی‌شود</b>.
             </li>
             <li>
               سپس این داده‌ها پاک می‌شوند:
@@ -537,7 +630,7 @@ function RecollectDialog({ source, name, onClose }: { source: string; name: stri
 
 // ------------------------------------------------------------------ own files
 const IMPORT_HELP: Record<string, string> = {
-  ime: 'فایل Excel گزارش معاملات که از سایت ime.co.ir گرفته‌اید (یک ردیف برای هر معامله). ستون‌ها با سرعنوان‌های فارسی شناخته می‌شوند: کالا، تولیدکننده، نوع قرارداد، تالار، حجم معامله، قیمت پایانی میانگین موزون، تاریخ معامله…',
+  ime: 'گزارش معاملات را همان‌طور که از سایت ime.co.ir گرفته‌اید بارگذاری کنید (tableExport.csv، یا همان جدول به‌صورت xlsx). کالاهای بیرون از زنجیره (مس، سیمان، …) خودکار کنار گذاشته می‌شوند و روزی که پیش‌تر ذخیره شده فقط مقایسه می‌شود.',
   fx: 'ستون‌ها: date (تاریخ شمسی)، free (دلار آزاد) و nima (دلار نیما)، هر دو به ریال برای هر دلار.',
   codal: 'ستون‌ها: company (نماد)، month (ماه شمسی yyyy/mm)، product، market (domestic یا export)، tonnage، amount_rial و note. همان‌طور که وارد کرده‌اید ذخیره می‌شود و در «منبع» با نام شما و زمان دیده می‌شود.',
 };
@@ -556,6 +649,7 @@ function ImportDialog({ source, name, onClose }: { source: string; name: string;
   const preview = useMutation({ mutationFn: () => dataAdmin.importFile(source, file!, true) });
   const apply = useMutation({ mutationFn: () => dataAdmin.importFile(source, file!, false), onSuccess: () => qc.invalidateQueries() });
   const done = apply.data;
+  const compareOnly = !!preview.data && isImeReport(preview.data) && preview.data.inserted === 0 && (preview.data.compare?.length ?? 0) > 0;
   return (
     <Dialog
       open
@@ -571,7 +665,7 @@ function ImportDialog({ source, name, onClose }: { source: string; name: string;
           <>
             {preview.data && (
               <button className="btn primary" type="button" disabled={apply.isPending} onClick={() => apply.mutate()}>
-                {apply.isPending ? 'در حال ذخیره…' : 'اعمال'}
+                {apply.isPending ? 'در حال ذخیره…' : compareOnly ? 'ثبت فایل و نتیجهٔ مقایسه' : 'اعمال'}
               </button>
             )}
             <button className="btn" type="button" onClick={onClose}>
@@ -584,8 +678,16 @@ function ImportDialog({ source, name, onClose }: { source: string; name: string;
       {done ? (
         <div role="status">
           <p className="form-ok">
-            <span aria-hidden="true">✓ </span>ذخیره شد: {num(done.inserted)} ردیف جدید، {num(done.updated)} به‌روزشده، {num(done.unchanged)} بدون تغییر، {num(done.skipped)} نادیده.
+            <span aria-hidden="true">✓ </span>
+            {isImeReport(done) ? (
+              <>ذخیره شد: {imeLead(done, true)}.</>
+            ) : (
+              <>
+                ذخیره شد: {num(done.inserted)} ردیف جدید، {num(done.updated)} به‌روزشده، {num(done.unchanged)} بدون تغییر، {num(done.skipped)} نادیده.
+              </>
+            )}
           </p>
+          {(done.compare?.length ?? 0) > 0 && <p className="small">نتیجهٔ مقایسه با داده‌های ذخیره‌شده در گزارش رویدادها ثبت شد.</p>}
           <p className="small">فایل با اثر SHA-256 در بایگانی خام نگه داشته شد و هر ردیف به ردیف خود در فایل ارجاع دارد.</p>
         </div>
       ) : (
@@ -622,7 +724,7 @@ function ImportDialog({ source, name, onClose }: { source: string; name: string;
             )}
           </form>
           {preview.isError && <ActionError e={preview.error} what="بارگذاری فایل برای این منبع" />}
-          {preview.data && <ImportPreview r={preview.data} />}
+          {preview.data && (isImeReport(preview.data) ? <ImePreview r={preview.data} /> : <ImportPreview r={preview.data} />)}
           {apply.isError && <ActionError e={apply.error} what="بارگذاری فایل برای این منبع" />}
         </>
       )}
@@ -651,13 +753,23 @@ function ImportPreview({ r }: { r: DataImportResult }) {
           { label: 'به‌روزشده', value: r.updated, cls: r.updated ? 'warn' : '' },
           { label: 'بدون تغییر', value: r.unchanged },
           { label: 'نادیده', value: r.skipped },
-          { label: 'خطا', value: r.errors.length, cls: r.errors.length ? 'bad' : '' },
+          { label: 'خطا', value: r.errors_total ?? r.errors.length, cls: r.errors.length ? 'bad' : '' },
         ]}
       />
+      {(r.warnings ?? []).length > 0 && (
+        <ul className="problems warn-list">
+          {r.warnings!.map((w, i) => (
+            <li key={i}>
+              <span aria-hidden="true">⚠ </span>
+              {faText(w)}
+            </li>
+          ))}
+        </ul>
+      )}
       {r.errors.length > 0 && (
         <div className="errors-box" role="alert">
           <b>
-            {num(r.errors.length)} ردیف خطا دارد و ذخیره نمی‌شود:
+            {num(r.errors_total ?? r.errors.length)} ردیف خطا دارد و ذخیره نمی‌شود:
           </b>
           <ul className="problems">
             {r.errors.slice(0, 50).map((e, i) => (

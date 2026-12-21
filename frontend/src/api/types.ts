@@ -32,6 +32,8 @@ export interface Product {
   name_fa: string;
   stage: string;
   sort_order: number;
+  /** IME headline settlement group of the product (contract «IME settlement split»). */
+  ime_settlement?: 'cash' | 'credit' | string;
 }
 export interface LinkInput {
   product: string;
@@ -127,14 +129,26 @@ export interface Series {
   name_fa: string;
   data: Num[];
 }
+/** IME «نوع تسویه» group: cash-paid lots, credit-allowed lots, or old trades without the field. */
+export type Settlement = 'cash' | 'credit' | 'unknown';
 export interface PriceSeries extends Series {
   volume?: Num[];
+  /** IME only (newer servers): the settlement group of this line. */
+  settlement?: Settlement | string;
+  settlement_fa?: string;
+  headline?: boolean;
+}
+export interface SeriesBreak {
+  x: string;
+  reason_fa: string;
 }
 export interface PriceSeriesResponse {
   x: string[];
   unit: Unit;
   grain: Grain;
   series: PriceSeries[];
+  /** Where unlabelled IME history ends (newer servers). */
+  breaks?: SeriesBreak[];
 }
 export interface FxResponse {
   x: string[];
@@ -507,6 +521,8 @@ export interface ProvRef {
   metric?: string;
   series?: string;
   instrument?: number | string;
+  /** IME price: `cash`, `credit`, `unknown` (default: the product's headline group). */
+  settlement?: string;
 }
 export interface ProvComponent {
   label_fa: string;
@@ -530,6 +546,27 @@ export interface ImeTradeRow {
   qty: Num;
   price: Num;
   value_rial: Num;
+  /** IME's own «نوع تسویه» text (newer servers). */
+  settlement?: string | null;
+  /** Rows from an own-file import. */
+  import_id?: number | null;
+  file_name?: string | null;
+  row_ref?: string | null;
+}
+/** Files behind evidence rows that came from own-file imports. */
+export interface EvidenceFile {
+  import_id: number;
+  file_name: string;
+  sha256: string | null;
+  imported_by: string | null;
+  imported_at: string | null;
+}
+export interface OtherGroup {
+  settlement: string;
+  settlement_fa: string;
+  price: Num;
+  qty_total: Num;
+  count: number;
 }
 export interface CodalEvidenceRow {
   raw_name: string;
@@ -573,7 +610,7 @@ export interface ImportFileRevision {
   decided_by?: string | null;
 }
 export type ProvEvidence =
-  | { type: 'ime_trades'; count: number; shown: number; qty_total: Num; rows: ImeTradeRow[] }
+  | { type: 'ime_trades'; count: number; shown: number; qty_total: Num; rows: ImeTradeRow[]; files?: EvidenceFile[] }
   | { type: 'codal_letter'; tracing_no: number | null; title: string | null; publish_dt: string | null; url: string | null; is_amendment: boolean; rows: CodalEvidenceRow[] }
   | { type: 'fx_days'; rows: { date: string; value: Num }[] }
   | { type: 'manual'; rows: ManualEvidenceRow[]; entries?: { username: string | null; action: string; at: string | null; detail: string | null }[] }
@@ -594,6 +631,10 @@ export type ProvEvidence =
       /** Own-file imports of /api/admin/data/import (row number in the file). */
       row?: number | null;
       source?: string | null;
+      /** Own-file imports: the usual evidence type (ime_trades, fx_days, codal_letter), whose fields and rows are kept. */
+      source_type?: string | null;
+      files?: EvidenceFile[];
+      [k: string]: unknown;
     }
   | { type: 'computed'; rows: unknown[] };
 export interface Provenance {
@@ -612,6 +653,8 @@ export interface Provenance {
   spec?: GlobalSpec | null;
   ref?: ProvRef;
   fallback?: LinkFallback[] | null;
+  /** IME price: the other settlement group for the same period, or null. */
+  other_group?: OtherGroup | null;
 }
 
 // ---- Global market series
@@ -782,6 +825,9 @@ export interface DataJob {
   finished_at: string | null;
   message: string | null;
   next_try_at: string | null;
+  requested_by?: string | null;
+  requested_at?: string | null;
+  to?: string | null;
 }
 export interface DataSourceRow {
   source: DataSourceCode | string;
@@ -791,14 +837,67 @@ export interface DataSourceRow {
   last: string | null;
   raw_files: number;
   raw_bytes: number;
-  last_run: { collector: string; status: string; finished_at: string | null; message: string | null } | null;
+  last_run: { collector: string; status: string; finished_at: string | null; message: string | null; window?: string | null; started_at?: string | null } | null;
   auto: boolean;
   job: DataJob | null;
+  /** Row count per table of the source. */
+  tables?: Record<string, number>;
+  /** Own files imported (for `global`: the non-collector imports). */
+  imports?: number;
+  raw_sources?: string[];
 }
 export interface DataResetResult {
   ok: boolean;
   backup: string;
   deleted: Record<string, number>;
+  raw_files_moved?: number;
+  at?: string;
+}
+/** One IME trade as the import compares it (file row or stored row). */
+export interface ImeCompareRow {
+  symbol: string | null;
+  goods_name: string | null;
+  producer: string | null;
+  contract_type: string | null;
+  qty: Num;
+  price_avg: Num;
+  offered: Num;
+  row?: number;
+  report_pk?: number | null;
+  origin?: 'api' | 'file' | string;
+}
+export interface ImeCompareDay {
+  date: string;
+  group: string;
+  origin: 'api' | 'file' | string;
+  file_rows: number;
+  db_rows: number;
+  equal: number;
+  different: { file: ImeCompareRow; db: ImeCompareRow; fields: string[] }[];
+  only_in_file: ImeCompareRow[];
+  only_in_db: ImeCompareRow[];
+}
+export interface ImeImportDay {
+  date: string;
+  group: string;
+  action: 'insert' | 'compare' | string;
+  rows: number;
+  origin?: string;
+  message_fa?: string;
+}
+export interface DataImportRecord {
+  id: number;
+  source: string;
+  file_name: string;
+  sha256: string;
+  layout: string | null;
+  imported_by: string | null;
+  imported_at: string | null;
+  rows: number;
+  inserted: number;
+  updated: number;
+  unchanged: number;
+  skipped: number;
 }
 export interface DataImportResult {
   dry_run: boolean;
@@ -809,5 +908,17 @@ export interface DataImportResult {
   skipped: number;
   errors: { row: number | null; message_fa: string }[];
   preview: Record<string, unknown>[];
-  detected?: { layout?: string | null; columns?: Record<string, unknown> } | null;
+  detected?: { layout?: string | null; columns?: Record<string, unknown>; format?: string; sheet?: string | null; header_row?: number | null } | null;
+  source?: string;
+  import_id?: number | null;
+  /** All errors; `errors` lists at most 200. */
+  errors_total?: number;
+  warnings?: string[];
+  // IME trade report
+  chain_rows?: number;
+  products?: Record<string, { rows: number; benchmark_trades: number; benchmark_tons: Num }>;
+  outside_chain?: { goods_name: string; rows: number; reason: string }[];
+  days?: ImeImportDay[];
+  compare?: ImeCompareDay[];
+  replaced_codal_rows?: number;
 }

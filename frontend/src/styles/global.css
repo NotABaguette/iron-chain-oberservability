@@ -1,4 +1,15 @@
 /* Design tokens. Charts read these through getComputedStyle (src/charts/theme.ts). */
+/* The site's font, shipped with it (SIL Open Font License, see assets/fonts/OFL.txt) so every
+   computer shows the same letters and digits; without it the browser falls back to a font
+   whose Persian digits sit in wide fixed cells («۱ ۰ ۱»). */
+@font-face {
+  font-family: 'Vazirmatn';
+  src: url('../assets/fonts/Vazirmatn-wght.woff2') format('woff2');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
 :root {
   color-scheme: light;
   --font: 'Vazirmatn', system-ui, -apple-system, 'Segoe UI', Tahoma, sans-serif;
@@ -117,7 +128,6 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .num, .ltr {
   direction: ltr;
   unicode-bidi: isolate;
-  font-variant-numeric: tabular-nums;
 }
 .muted { color: var(--text-2); }
 .small { font-size: 12px; }
@@ -217,7 +227,7 @@ select, input[type='text'], input[type='number'], input[type='password'], input:
   padding: 5px 8px;
   min-height: 32px;
 }
-input[type='number'] { direction: ltr; text-align: left; font-variant-numeric: tabular-nums; }
+input[type='number'] { direction: ltr; text-align: left; }
 select { padding-inline-end: 24px; }
 .seg {
   display: inline-flex;
@@ -413,7 +423,6 @@ table.data .wrap-cell { display: block; white-space: normal; overflow-wrap: anyw
 table.data td.n, table.data th.n {
   direction: ltr;
   text-align: left;
-  font-variant-numeric: tabular-nums;
 }
 table.data tbody tr:hover td { background: var(--surface-hover); }
 table.data tr.flag td { background: color-mix(in srgb, var(--warning) 14%, transparent); }
@@ -431,7 +440,6 @@ table.heat td.cell button {
   padding: 6px 8px;
   text-align: left;
   direction: ltr;
-  font-variant-numeric: tabular-nums;
   cursor: pointer;
 }
 table.heat td.cell button:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
@@ -627,8 +635,9 @@ table.heat td.cell button:hover { box-shadow: inset 0 0 0 2px var(--text); }
 .prov-entries { margin: 0; padding-inline-start: 18px; font-size: 12px; }
 table.data .wrap-cell.narrow { min-width: 120px; max-width: 220px; }
 .wrap-any { overflow-wrap: anywhere; }
-/* digits in a Persian phrase («۲۰ از ۲۵», «۸۸۰ میلیون ریال/تن»): tabular, but right to left */
-.tnum { font-variant-numeric: tabular-nums; }
+/* digits in a Persian phrase («۲۰ از ۲۵», «۸۸۰ میلیون ریال/تن»), right to left. Digits stay
+   proportional everywhere: tabular Persian digits put gaps around the narrow ۰ and ۱ («۱ ۰ ۱,۸۴۶»). */
+.tnum { font-variant-numeric: normal; }
 .nowrap { white-space: nowrap; }
 table.data tr.muted-row td { color: var(--text-3); }
 .update-note { border: 1px dashed var(--warning); border-radius: var(--radius); }
@@ -759,3 +768,20 @@ table.data.compact th, table.data.compact td { padding: 3px 8px; }
 .check-label { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; cursor: pointer; }
 input[type='file'] { font-size: 13px; }
 code { font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace; font-size: 12px; background: var(--surface-2); padding: 1px 5px; border-radius: 4px; }
+
+/* IME trade-report import: one sentence first, then short lines, details folded */
+.lead-line { font-size: 15px; font-weight: 600; margin: 4px 0; line-height: 1.8; }
+.product-lines, .day-lines { margin: 0; padding-inline-start: 18px; font-size: 13px; display: flex; flex-direction: column; gap: 4px; }
+.compare-day { border: 1px solid var(--border); border-radius: var(--radius); padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; }
+.compare-day table caption { text-align: right; }
+details.fold { border: 1px solid var(--border); border-radius: var(--radius); padding: 6px 10px; font-size: 13px; }
+details.fold > summary { cursor: pointer; font-weight: 600; }
+details.fold[open] > summary { margin-bottom: 6px; }
+.fold-list { margin: 0; padding-inline-start: 18px; display: flex; flex-direction: column; gap: 3px; }
+.warn-list { list-style: none; padding: 0; }
+
+/* IME settlement groups: the line style is named in text next to each swatch */
+.chart-legend .line.patterned { width: 24px; }
+.settle-control { display: flex; flex-direction: column; gap: 3px; }
+.breaks-note { margin: 4px 0 0; }
+code.path { display: block; direction: ltr; text-align: left; overflow-wrap: anywhere; }

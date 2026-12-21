@@ -3,7 +3,7 @@
 // Re-exported by ./mock so `call(real, fake)` finds these functions there.
 import { ApiError } from './errors';
 import type * as T from './types';
-import { me } from './mock';
+import { me, SETTLEMENT_FA } from './mock';
 
 // The session lives in ./mock (localStorage in the browser, memory in Node); read it from there.
 // ./mock re-exports this module, so the import is circular; it is only used at call time.
@@ -131,14 +131,19 @@ export function provenance(ref: T.ProvRef): T.Provenance {
   const p = ref.product ?? 'billet';
   const pfa = PRODUCT_FA[p] ?? p;
   if (ref.kind === 'price' && (ref.source ?? 'ime') === 'ime') {
-    const v = BASE[p] ?? 500e6;
+    const headline = p === 'galvanized' ? 'credit' : 'cash';
+    const g = ref.settlement ?? headline;
+    const v = Math.round((BASE[p] ?? 500e6) * (g === 'credit' ? 1.027 : 1));
+    const other = g === 'cash' ? 'credit' : 'cash';
+    const tasvieh = g === 'cash' ? 'نقدی' : g === 'credit' ? 'نقدی / اعتباری' : null;
     return {
       ...base,
       kind: 'price',
       title_fa: `قیمت ${pfa}، بورس کالا، ${ym}`,
       value: v,
       unit: 'rial_per_ton',
-      method_fa: `میانگین وزنی معاملات نقدی شاخص ${pfa} در ماه (ارزش ÷ تناژ)`,
+      method_fa: `میانگین وزنی معاملات شاخص ${pfa} در ماه (ارزش ÷ تناژ)؛ گروه «${SETTLEMENT_FA[g]}»؛ نوع قرارداد: نقدی`,
+      other_group: g === 'unknown' ? null : { settlement: other, settlement_fa: SETTLEMENT_FA[other], price: Math.round((BASE[p] ?? 500e6) * (other === 'credit' ? 1.027 : 1)), qty_total: 24000, count: 3 },
       source: { code: 'ime', name_fa: 'بورس کالا', url: 'https://www.ime.co.ir/' },
       evidence: {
         type: 'ime_trades',
@@ -151,6 +156,7 @@ export function provenance(ref: T.ProvRef): T.Provenance {
           goods_name: `${pfa} 5SP`,
           producer: ['فولاد خوزستان', 'فولاد مبارکه', 'ذوب آهن اصفهان', 'فولاد خراسان'][i],
           contract_type: 'نقدی',
+          settlement: tasvieh,
           qty: 60000 - i * 10000,
           price: Math.round(v * (1 + (i - 1.5) * 0.01)),
           value_rial: Math.round(v * (60000 - i * 10000)),
@@ -373,6 +379,9 @@ const sources: T.DataSourceRow[] = [
 ];
 const jobs: T.DataJob[] = [];
 const importedFiles = new Set<string>();
+const importLog: T.DataImportRecord[] = [];
+/** IME days already stored (by the API or an earlier file): a file for them is only compared. */
+const imeDays = new Set<string>(['1405/09/29']);
 function findSource(source: string): T.DataSourceRow {
   const s = sources.find((x) => x.source === source);
   if (!s) throw new ApiError(422, 'منبع ناشناخته است.');
@@ -455,21 +464,76 @@ export function dataCancelJob(id: string): T.DataJob {
   findSource(j.source).job = null;
   return clone(j);
 }
+export function dataImports(source?: string): T.DataImportRecord[] {
+  requireEditor();
+  return clone(importLog.filter((r) => !source || r.source === source));
+}
+/** IME trade report: the day is in the file name («…1405-09-30.csv»); a stored day is compared, not inserted. */
+function imeImport(file: File, dryRun: boolean): T.DataImportResult {
+  const m = /(\d{4})-(\d{2})-(\d{2})/.exec(file.name);
+  const day = m ? `${m[1]}/${m[2]}/${m[3]}` : '1405/09/30';
+  const stored = imeDays.has(day);
+  const row = (n: number, product: string, goods: string, producer: string, qty: number, price: number, bench: boolean, status: string) => ({
+    row: n, date: day, symbol: `${product.toUpperCase()}-${n}`, goods_name: goods, producer, contract_type: 'نقدی', qty, price_avg: price, category: '1-1-1', product, is_benchmark: bench, status,
+  });
+  const st = (i: number) => (stored ? (i === 1 ? 'different' : 'equal') : 'new');
+  const preview = [
+    row(2, 'billet', 'شمش بلوم 5SP', 'فولاد خوزستان', 3000, 934157000, true, st(0)),
+    row(3, 'billet', 'شمش بلوم 5SP', 'فولاد نی ریز', 2000, 945275000, true, st(1)),
+    row(5, 'rebar', 'میلگرد A3 سایز 12', 'ذوب آهن اصفهان', 1500, 1120000000, false, st(2)),
+    row(8, 'pellet', 'گندله', 'گل گهر', 35000, 205000000, true, st(3)),
+  ];
+  const cmp: T.ImeCompareDay[] = stored
+    ? [{
+        date: day, group: '1-1', origin: 'api', file_rows: 3, db_rows: 3, equal: 2,
+        different: [{ file: { ...preview[1], offered: 2000 }, db: { ...preview[1], price_avg: 940000000, offered: 2000, origin: 'api', report_pk: 991 }, fields: ['price_avg'] }],
+        only_in_file: [], only_in_db: [],
+      }]
+    : [];
+  if (!dryRun) {
+    imeDays.add(day);
+    findSource('ime').rows += stored ? 0 : 4;
+  }
+  return {
+    dry_run: dryRun, source: 'ime', import_id: dryRun ? null : importLog.length + 1,
+    file: { name: file.name, sha256: '538785c9f3ca7b52', rows: 9 },
+    inserted: stored ? 0 : 4, updated: 0, unchanged: stored ? 3 : 0, skipped: stored ? 6 : 5,
+    errors: [], errors_total: 0,
+    warnings: ['5 سطر خارج از زنجیره است (کالایی که در زنجیرهٔ آهن و فولاد پایش نمی‌شود، مثل آلومینیوم، مس یا سیمان) و وارد نشد.'],
+    preview,
+    detected: { layout: 'ime_trade_report', format: 'csv', sheet: null, header_row: 1, columns: {} },
+    chain_rows: 4,
+    products: { billet: { rows: 2, benchmark_trades: 2, benchmark_tons: 5000 }, rebar: { rows: 1, benchmark_trades: 0, benchmark_tons: 0 }, pellet: { rows: 1, benchmark_trades: 1, benchmark_tons: 35000 } },
+    outside_chain: [{ goods_name: 'مس مفتول', rows: 3, reason: 'خارج از زنجیره' }, { goods_name: 'سیمان پرتلند نوع 2', rows: 2, reason: 'خارج از زنجیره' }],
+    days: stored
+      ? [{ date: day, group: '1-1', action: 'compare', origin: 'api', rows: 3, message_fa: 'این روز پیش‌تر از سامانهٔ بورس کالا جمع‌آوری شده است؛ فایل فقط با داده‌های ذخیره‌شده مقایسه شد و چیزی وارد یا جایگزین نشد.' }, { date: day, group: '1-49', action: 'insert', rows: 1 }]
+      : [{ date: day, group: '1-1', action: 'insert', rows: 3 }, { date: day, group: '1-49', action: 'insert', rows: 1 }],
+    compare: cmp,
+  };
+}
+function logImport(source: string, file: File, r: T.DataImportResult) {
+  importLog.unshift({ id: importLog.length + 1, source, file_name: file.name, sha256: r.file.sha256, layout: r.detected?.layout ?? null, imported_by: session().username, imported_at: new Date().toISOString(), rows: r.file.rows, inserted: r.inserted, updated: r.updated, unchanged: r.unchanged, skipped: r.skipped });
+  findSource(source).imports = (findSource(source).imports ?? 0) + 1;
+}
 export function dataImport(source: string, file: File, dryRun: boolean): T.DataImportResult {
   requireEditor();
   if (!['ime', 'fx', 'codal'].includes(source)) throw new ApiError(422, 'برای این منبع فایل پذیرفته نمی‌شود.');
-  if (!dryRun && importedFiles.has(`${source}:${file.name}`)) throw new ApiError(409, 'این فایل پیش‌تر وارد شده است.');
+  if (importedFiles.has(`${source}:${file.name}`)) throw new ApiError(409, `این فایل پیش‌تر وارد شده است (${file.name})؛ چیزی تغییر نکرد.`);
+  if (source === 'ime') {
+    const r = imeImport(file, dryRun);
+    if (!dryRun) {
+      importedFiles.add(`${source}:${file.name}`);
+      logImport(source, file, r);
+    }
+    return r;
+  }
   const preview: Record<string, unknown>[] =
     source === 'fx'
       ? [1, 2, 3].map((d) => ({ date: `1405/09/0${d}`, free: 1000000 + d * 2500, nima: 705000 }))
       : source === 'codal'
         ? [{ company: 'فخوز', month: '1405/08', product: 'billet', market: 'domestic', tonnage: 410000, amount_rial: 3.6e14, note: '' }]
         : [{ date: '1405/09/12', goods: 'شمش بلوم 5SP', producer: 'فولاد خوزستان', contract: 'نقدی', qty: 60000, price: 880000000 }];
-  if (!dryRun) {
-    importedFiles.add(`${source}:${file.name}`);
-    findSource(source).rows += preview.length;
-  }
-  return {
+  const res: T.DataImportResult = {
     dry_run: dryRun,
     file: { name: file.name, sha256: 'c0ffee00aa55', rows: preview.length + 1 },
     inserted: preview.length,
@@ -478,6 +542,12 @@ export function dataImport(source: string, file: File, dryRun: boolean): T.DataI
     skipped: 1,
     errors: [{ row: preview.length + 2, message_fa: 'تاریخ خوانا نیست.' }],
     preview,
-    detected: { layout: source === 'ime' ? 'ime_trade_report' : `${source}_template`, columns: {} },
+    detected: { layout: `${source}_template`, columns: {} },
   };
+  if (!dryRun) {
+    importedFiles.add(`${source}:${file.name}`);
+    findSource(source).rows += preview.length;
+    logImport(source, file, res);
+  }
+  return res;
 }

@@ -98,6 +98,7 @@ export function EChart({ option, height = 300, label, onClickX }: Props) {
   clickRef.current = onClickX;
   const plan = useRef<EndLabelPlan>({ wanted: [], gridRight: undefined });
   const shown = useRef(true);
+  const lastOption = useRef<ChartOption | null>(null);
 
   useEffect(() => {
     if (!el.current) return;
@@ -110,7 +111,13 @@ export function EChart({ option, height = 300, label, onClickX }: Props) {
     c.on('finished', () => declutterEndLabels(c, plan.current, shown));
     const ro = new ResizeObserver(() => c.resize());
     ro.observe(el.current);
+    // The canvas measures text once: draw again when the site's font has arrived.
+    let live = true;
+    void document.fonts?.ready.then(() => {
+      if (live && lastOption.current) c.setOption(lastOption.current, { notMerge: true });
+    });
     return () => {
+      live = false;
       ro.disconnect();
       c.dispose();
       chart.current = null;
@@ -118,6 +125,7 @@ export function EChart({ option, height = 300, label, onClickX }: Props) {
   }, []);
 
   useEffect(() => {
+    lastOption.current = option;
     plan.current = endLabelPlan(option);
     shown.current = true;
     chart.current?.setOption(option, { notMerge: true, lazyUpdate: true });

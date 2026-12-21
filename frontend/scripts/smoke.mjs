@@ -131,6 +131,33 @@ try {
   ok(reset.ok && reset.backup.startsWith('backups/') && reset.deleted.fx_rate > 0, 'reset: backup folder and deleted counts');
   const imp = m.dataImport('fx', { name: 'fx.xlsx' }, true);
   ok(imp.dry_run && imp.preview.length > 0 && imp.errors.every((e) => typeof e.row === 'number'), 'own-file import dry run');
+  // IME trade report: a new day is inserted, the same day again is only compared; the same file twice is a 409
+  const ime = await server.ssrLoadModule('/src/pages/admin/ImeImport.tsx');
+  const d1 = m.dataImport('ime', { name: 'ime_trade_report_1405-09-30.csv' }, true);
+  ok(ime.isImeReport(d1) && d1.days.every((d) => d.action === 'insert') && ime.imeLead(d1, false) === '۴ ردیف زنجیره وارد می‌شود، ۵ ردیف خارج از زنجیره کنار گذاشته می‌شود', `IME dry run, new day: ${ime.imeLead(d1, false)}`);
+  m.dataImport('ime', { name: 'ime_trade_report_1405-09-30.csv' }, false);
+  let dup409 = false;
+  try {
+    m.dataImport('ime', { name: 'ime_trade_report_1405-09-30.csv' }, true);
+  } catch (e) {
+    dup409 = e.status === 409;
+  }
+  ok(dup409, 'IME: the same file again is a 409, also on a dry run');
+  const d2 = m.dataImport('ime', { name: 'ime_trade_report_1405-09-30-edited.csv' }, true);
+  ok(d2.compare.length === 1 && d2.compare[0].different.length === 1 && ime.imeLead(d2, false).includes('فقط با داده‌های ذخیره‌شده مقایسه می‌شود'), `IME dry run, stored day: ${ime.imeLead(d2, false)}`);
+  ok(m.dataImports().length >= 1 && m.dataImports('ime')[0].file_name.startsWith('ime_trade_report'), 'past imports list');
+  // IME settlement split (contract «IME settlement split»)
+  const head = m.prices({ products: ['billet', 'galvanized'], source: 'ime', unit: 'rial', grain: 'month', from: '1400/01', to: '1405/09' });
+  ok(head.series.length === 2 && head.series[0].settlement === 'cash' && head.series[1].settlement === 'credit' && head.series.every((x) => x.headline), 'prices: one headline line per product, group named');
+  ok(head.breaks.length === 1 && head.breaks[0].x === '1401/05', 'prices: break where unlabelled history ends');
+  const split = m.prices({ products: ['billet'], source: 'ime', unit: 'rial', grain: 'month', from: '1400/01', to: '1405/09', settlement: 'split' });
+  ok(split.series.map((x) => x.key).join() === 'billet:cash,billet:credit,billet:unknown', `prices split keys: ${split.series.map((x) => x.key).join()}`);
+  const i0 = split.x.indexOf('1401/02');
+  ok(split.series[0].data[i0] == null && split.series[2].data[i0] != null, 'split: unlabelled months only in «نامشخص»');
+  ok(m.prices({ products: ['billet'], source: 'codal', unit: 'rial', grain: 'month', settlement: 'split' }).series[0].settlement === undefined, 'other sources ignore settlement');
+  const pv = m.provenance({ kind: 'price', product: 'billet', source: 'ime', ym: '1405/08' });
+  ok(pv.other_group?.settlement === 'credit' && pv.evidence.rows.every((r) => r.settlement === 'نقدی') && pv.method_fa.includes('پرداخت نقدی'), 'provenance: group in method, settlement per trade, other_group');
+  ok(m.meta().products.find((x) => x.code === 'billet').ime_settlement === 'cash', 'meta: product headline group');
   let pwShort = false;
   try {
     m.changePassword({ current: 'x', new: 'short' });

@@ -8,11 +8,14 @@ import type { ChartOption } from './EChart';
 export interface SeriesSpec {
   key: string;
   name: string;
+  /** Shorter text for the end label (default: `name`, which the tooltip always shows). */
+  endName?: string;
   data: Num[];
   color: string;
   type?: 'line' | 'bar';
   stack?: string;
   dashed?: boolean;
+  dotted?: boolean;
   markArea?: unknown;
   markLine?: unknown;
 }
@@ -67,7 +70,7 @@ export function lineOption(o: LineOpts): ChartOption {
         const rows = ps
           .map(
             (p) =>
-              `<div style="display:flex;gap:14px;justify-content:space-between;align-items:center"><span><span style="display:inline-block;width:8px;height:8px;border-radius:2px;background:${p.color};margin-inline-end:6px"></span>${escapeHtml(p.seriesName)}</span><span style="direction:ltr;font-variant-numeric:tabular-nums">${p.value == null ? DASH : escapeHtml(o.valueFormat(p.value))}</span></div>`,
+              `<div style="display:flex;gap:14px;justify-content:space-between;align-items:center"><span><span style="display:inline-block;width:8px;height:8px;border-radius:2px;background:${p.color};margin-inline-end:6px"></span>${escapeHtml(p.seriesName)}</span><span style="direction:ltr">${p.value == null ? DASH : escapeHtml(o.valueFormat(p.value))}</span></div>`,
           )
           .join('');
         return head + rows;
@@ -112,11 +115,11 @@ export function lineOption(o: LineOpts): ChartOption {
             connectNulls: !!o.connectNulls,
             showSymbol: o.x.length <= 24,
             symbolSize: 6,
-            lineStyle: { width: 2, color: s.color, type: s.dashed ? 'dashed' : 'solid' },
+            lineStyle: { width: 2, color: s.color, type: s.dotted ? 'dotted' : s.dashed ? 'dashed' : 'solid' },
             itemStyle: { color: s.color, borderColor: theme.surface, borderWidth: 2 },
             emphasis: { focus: 'none', scale: false },
             endLabel: endLabels
-              ? { show: true, formatter: () => s.name, color: theme.text, fontFamily: theme.font, fontSize: 11, distance: 6 }
+              ? { show: true, formatter: () => s.endName ?? s.name, color: theme.text, fontFamily: theme.font, fontSize: 11, distance: 6 }
               : undefined,
             markArea: s.markArea,
             markLine: s.markLine,

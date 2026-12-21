@@ -4,7 +4,7 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ApiError, getProvenance, isMissingRoute, provQuery } from '../api/client';
-import type { Num, Provenance, ProvComponent, ProvEvidence, ProvRef } from '../api/types';
+import type { Num, OtherGroup, Provenance, ProvComponent, ProvEvidence, ProvRef } from '../api/types';
 import { BASIS_LABEL, CURRENCY_LABEL, DASH, faDigits, faText, isoJ, jDate, MARKET_LABEL, millionRial, num, pct, pctFrac, rial, tons, usd } from '../fa';
 import { useProductNames } from '../lib/meta';
 import { SelectField } from './Controls';
@@ -188,7 +188,7 @@ function ProvDoc({ pref, onOpen }: { pref: ProvRef; onOpen: (r: ProvRef, label: 
       );
     return <ErrorState error={q.error} retry={() => q.refetch()} />;
   }
-  return <ProvBody d={q.data} onOpen={onOpen} />;
+  return <ProvBody d={q.data} pref={pref} onOpen={onOpen} />;
 }
 
 /** A provenance value with its unit, as the rest of the site formats it. */
@@ -218,7 +218,7 @@ export function provValue(v: Num, unit: string): string {
   }
 }
 
-function ProvBody({ d, onOpen }: { d: Provenance; onOpen: (r: ProvRef, label: string) => void }) {
+function ProvBody({ d, pref, onOpen }: { d: Provenance; pref: ProvRef; onOpen: (r: ProvRef, label: string) => void }) {
   const p = d.period;
   const range = p.day ? faDigits(p.day) : p.from && p.to ? `${faDigits(p.from)} تا ${faDigits(p.to)}` : jDate(p.ym);
   return (
@@ -258,6 +258,7 @@ function ProvBody({ d, onOpen }: { d: Provenance; onOpen: (r: ProvRef, label: st
           </>
         )}
       </dl>
+      {d.other_group && <OtherGroupLine g={d.other_group} unit={d.unit} onOpen={() => onOpen({ ...(d.ref ?? pref), settlement: d.other_group!.settlement }, `گروه ${d.other_group!.settlement_fa}`)} />}
       <Evidence ev={d.evidence} />
       {d.components.length > 0 && <Components items={d.components} onOpen={onOpen} />}
       {d.fallback && d.fallback.length > 0 && <FallbackList fb={d.fallback} />}
@@ -278,6 +279,27 @@ function ProvBody({ d, onOpen }: { d: Provenance; onOpen: (r: ProvRef, label: st
         </section>
       )}
     </div>
+  );
+}
+
+/** The IME settlement group the value does not include, for the same period: one line. */
+function OtherGroupLine({ g, unit, onOpen }: { g: OtherGroup; unit: string; onOpen: () => void }) {
+  return (
+    <p className="note other-group">
+      <span>
+        گروه دیگر، «{faText(g.settlement_fa)}»: <span className="tnum">{provValue(g.price, unit)}</span>
+        <span className="muted tnum">
+          {' '}
+          · {num(g.count)} معامله، {tons(g.qty_total)} تن
+        </span>{' '}
+        <span className="muted">(در عدد بالا نیامده است)</span>
+      </span>{' '}
+      {g.price != null && g.count > 0 && (
+        <button type="button" className="btn small" onClick={onOpen} aria-label={`منبع گروه ${faText(g.settlement_fa)}`}>
+          منبع این گروه <span aria-hidden="true">←</span>
+        </button>
+      )}
+    </p>
   );
 }
 
@@ -339,7 +361,13 @@ function Evidence({ ev }: { ev: Provenance['evidence'] }) {
     case 'global_series':
       return <GlobalSeriesEv e={e} />;
     case 'import_file':
-      return <ImportFile e={e} />;
+      // own-file import: the file, then the usual evidence (trades, days or letter) it carries
+      return (
+        <>
+          <ImportFile e={e} />
+          {e.source_type && e.source_type !== 'import_file' && <Evidence ev={{ ...e, type: e.source_type } as Provenance['evidence']} />}
+        </>
+      );
     case 'computed':
       return null;
     default:
@@ -350,6 +378,9 @@ function Evidence({ ev }: { ev: Provenance['evidence'] }) {
 type Ev<K extends ProvEvidence['type']> = Extract<ProvEvidence, { type: K }>;
 
 function ImeTrades({ e }: { e: Ev<'ime_trades'> }) {
+  const withSettle = e.rows.some((r) => r.settlement !== undefined);
+  const fromFile = e.rows.some((r) => r.file_name);
+  const fileNames = [...new Set(e.rows.map((r) => r.file_name).filter((n): n is string => !!n))];
   return (
     <section className="prov-sec">
       <h4>معاملات به‌کاررفته</h4>
@@ -357,6 +388,11 @@ function ImeTrades({ e }: { e: Ev<'ime_trades'> }) {
         <b>{num(e.count)}</b> معامله شاخص، جمعاً <span className="num">{tons(e.qty_total)}</span> تن
         {e.shown < e.count && <span className="muted"> · {num(e.shown)} معامله با بیشترین ارزش در جدول</span>}
       </p>
+      {fileNames.length === 1 && (
+        <p className="small muted">
+          از فایل <span className="ltr">{fileNames[0]}</span>
+        </p>
+      )}
       <div className="table-wrap" tabIndex={0} role="region" aria-label="معاملات بورس کالا">
         <table className="data">
           <thead>
@@ -364,8 +400,10 @@ function ImeTrades({ e }: { e: Ev<'ime_trades'> }) {
               <th scope="col">تاریخ</th>
               <th scope="col">تولیدکننده</th>
               <th scope="col">نوع قرارداد</th>
+              {withSettle && <th scope="col">نحوهٔ تسویه</th>}
               <th scope="col" className="n">تناژ</th>
               <th scope="col" className="n">قیمت (میلیون ریال/تن)</th>
+              {fromFile && <th scope="col">ردیف فایل</th>}
             </tr>
           </thead>
           <tbody>
@@ -377,8 +415,21 @@ function ImeTrades({ e }: { e: Ev<'ime_trades'> }) {
                   {r.goods_name && <span className="small muted wrap-cell narrow">{r.goods_name}</span>}
                 </td>
                 <td>{r.contract_type ?? DASH}</td>
+                {withSettle && <td>{r.settlement ? faText(r.settlement) : <span className="muted">نامشخص</span>}</td>}
                 <td className="n">{tons(r.qty)}</td>
                 <td className="n">{millionRial(r.price)}</td>
+                {fromFile && (
+                  <td className="small">
+                    {r.file_name ? (
+                      <>
+                        {r.row_ref ? faDigits(r.row_ref) : DASH}
+                        {fileNames.length > 1 && <span className="ltr wrap-any muted"> {r.file_name}</span>}
+                      </>
+                    ) : (
+                      <span className="muted">سامانهٔ بورس</span>
+                    )}
+                  </td>
+                )}
               </tr>
             ))}
           </tbody>
