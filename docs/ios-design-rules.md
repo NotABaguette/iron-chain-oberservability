@@ -4,7 +4,7 @@
 # Design rulebook: Persian market-learning game (SwiftUI, iOS 26 look, minimum iOS 18)
 
 Compiled 18 Dec 2026 from the live pages in **Sources**. The Apple HIG pages are the Dec 2026 versions and include the June and Sept 2026 updates.
-Visual style stays "current app look". These rules govern platform fit, behaviour, accessibility, RTL and ethics, not brand styling.
+Visual style: the owner's **Alloy** design system (claude.ai artifact "Alloy", slug 68bb7e3b-0fc8-4c8a-93cf-f5b3c777d43d, tokens in `project/tokens.json`), adopted 2026-12-21; see "Alloy in this app" below. These rules govern platform fit, behaviour, accessibility, RTL and ethics; Alloy governs colour, type, surfaces and shape.
 Tags: `[n]` = source number. `‡` = a number or inference we derived (the source does not state it). **CONFLICT** = the sources disagree. **UNCLEAR** = no firm guidance; decide, then test.
 
 ## Top 25 rules for this app
@@ -45,9 +45,17 @@ The owner found the first mockups too dense ("as someone with ADHD, it's harder 
 5. **No competing counters.** Missions are the path itself (no separate mission ring). Badges, records and the boss appear only when they happen.
 6. **Quiz.** The question is ≤ 14 words. Prefer 3 big answers (up / flat / down as arrows, or 3 options). Feedback is right/wrong plus one line; the explanation and chart open behind «توضیح». The timer is a thin ring; relaxed mode is the default for the placement test.
 7. **Lists.** Show the top 3 as big cards (title, score, one line) and «بیشتر» for the rest. No sparklines or tables in lists.
-8. **Type and space.** Body 19 pt (Dynamic Type still applies), line height 1.5, about 24 pt between blocks, generous margins. One accent colour plus the up/down colours. No decorative chips.
-9. **Motion and reward.** Gentle transitions only; at most one celebration per session (the chest or a level-up). Short sessions with a clear end screen.
+8. **Type and space.** Alloy's scale mapped to iOS (below): body 17 pt, line height 1.5, Dynamic Type applies; 24–32 pt between blocks, generous margins. One accent use per screen plus the up/down colours. No decorative chips.
+9. **Motion and reward.** Nothing moves, blinks or auto-plays (Alloy). Brief cards advance only on tap. The quiz timer is off by default; «حالت سرعت» turns it on and is the only way to earn the speed bonus. The chest or level-up is a still screen with at most a gentle fade; no confetti. Short sessions with a clear end screen.
 10. **Sources stay one tap away.** Every number still has its source, through «جزئیات» → «منبع», never shown inline.
+
+### Alloy in this app (Persian, RTL, iOS)
+- **Themes:** Paper (light) and Graphite (dark), following the system setting. Tokens: `surface-0` page, `surface-1` cards and sheets, `surface-2` insets; `line` card edges (decorative), `line-strong` control borders and chart axes; `ink`, `ink-muted`; `accent` (calm teal) once per screen; `on-accent`, `accent-soft`; `rise` ▲+, `fall` ▼−, `warn` (stale data); `ai`/`ai-soft` only for text a model wrote (none today); `focus` only for focus rings.
+- **Surfaces:** flat cards, 1 px `line` edge, `radius-lg` 16, padding 16 on phone; no gradients or decorative colour; `shadow-raised` only for the one floating element (the system tab bar keeps its own platform material). At most 3 colours besides neutrals on a screen; never colour alone.
+- **Fonts:** Inter and JetBrains Mono have no Persian glyphs, so Persian text uses Vazirmatn (Inter for Latin words); figures use Vazirmatn with tabular Persian digits (rule 8); JetBrains Mono only for Latin codes (Codal tracing number, provider codes, file names).
+- **Type scale (iOS sizes for Persian legibility, all relative to Dynamic Type):** display 32/40 semibold (one per screen), title 22/28 semibold, heading 17/24 semibold, body 17/26, label 15/20 medium, caption 13/18 (`ink-muted`), figure 17/24, figure-lg 28/32. Proposed addition for the story cards and quest screens only: figure-xl 44/52.
+- **Layout:** the headline sits top-right (Alloy's top-left, mirrored). Top to bottom: headline number → what changed → why → details. Every data card carries "time · source" in `caption`.
+- **Spacing:** 4 pt base (4, 8, 12, 16, 24, 32). Buttons `radius-md` 10, pills `radius-pill`. Tap targets ≥ 44 pt (stricter than Alloy's 40 px).
 
 ## 1. Liquid Glass & materials
 - Glass is a functional layer floating above content. Never put it on cards, list rows or chart backgrounds; use standard materials or fills there. [1]
